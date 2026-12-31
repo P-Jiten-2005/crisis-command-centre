@@ -41,6 +41,13 @@ All reports are written for this project. They are not real emergency data.
 | `status` | `unreviewed` or `approved` |
 | `notes` | Why you chose this label, especially when it was a close call |
 
+In a draft, `severity`, `category` and `expected_protocols` are `null`, which means "not labelled yet".
+Replace every `null` before you set `status` to `approved`. Then check the file:
+
+```bash
+python -m eval.dataset
+```
+
 ## Choosing the severity
 
 These are the definitions the system is given (`SEVERITY_RUBRIC` in `agents/analysis_agent.py`), shortened.
