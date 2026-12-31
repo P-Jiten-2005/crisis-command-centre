@@ -1,0 +1,462 @@
+{
+  "name": "baseline-recovery",
+  "date": "2026-12-31T21:15:14+00:00",
+  "commit": "62ca823",
+  "uncommitted_changes": false,
+  "facts": {
+    "model": "stub (no Groq)",
+    "settings": {
+      "llm_temperature": 0.1,
+      "llm_reasoning_effort": "low",
+      "llm_max_retries": 0,
+      "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+      "rag_top_k_incidents": 3,
+      "rag_top_k_protocols": 2,
+      "rag_min_similarity": 0.2,
+      "injection_threshold": 0.7,
+      "memory_window": 0,
+      "stub_delay_seconds": 0.5
+    },
+    "database": "postgresql",
+    "app_code": "ca4be16aa9d3",
+    "hardware": "Windows 11, Intel64 Family 6 Model 158 Stepping 10, GenuineIntel, 12 CPU threads"
+  },
+  "wait_seconds": 30,
+  "rates": {
+    "M7 stuck incidents": {
+      "count": 100,
+      "total": 100,
+      "value": 1.0,
+      "interval": [
+        0.9630051925239981,
+        1.0
+      ],
+      "text": "100 of 100 (100.0%, 95% interval 96.3% to 100.0%)"
+    },
+    "M7 runs with at least one stuck incident": {
+      "count": 20,
+      "total": 20,
+      "value": 1.0,
+      "interval": [
+        0.8388698745050667,
+        1.0
+      ],
+      "text": "20 of 20 (100.0%, 95% interval 83.9% to 100.0%)"
+    },
+    "M7 guard: processed twice": {
+      "count": 0,
+      "total": 100,
+      "value": 0.0,
+      "interval": [
+        0.0,
+        0.03699480747600191
+      ],
+      "text": "0 of 100 (0.0%, 95% interval 0.0% to 3.7%)"
+    }
+  },
+  "failed": 0,
+  "finished_before_the_kill": 0,
+  "finished_after_the_restart": 0,
+  "runs": [
+    {
+      "number": 1,
+      "killed_after": 0.1,
+      "at_kill": {
+        "68c91dee-e9ce-49a0-bca3-3b698deb8280": "PROCESSING",
+        "fd5978de-0685-4fd1-bde0-c90666a6ff82": "PROCESSING",
+        "43b0f5ec-6622-4de4-8d05-8be66d4f3583": "PROCESSING",
+        "9c7a350e-27db-4d00-ab30-643f113aa05c": "PROCESSING",
+        "9ad52fc4-a543-4ae6-846e-1e4a0c1e4001": "PROCESSING"
+      },
+      "at_end": {
+        "68c91dee-e9ce-49a0-bca3-3b698deb8280": "PROCESSING",
+        "fd5978de-0685-4fd1-bde0-c90666a6ff82": "PROCESSING",
+        "43b0f5ec-6622-4de4-8d05-8be66d4f3583": "PROCESSING",
+        "9c7a350e-27db-4d00-ab30-643f113aa05c": "PROCESSING",
+        "9ad52fc4-a543-4ae6-846e-1e4a0c1e4001": "PROCESSING"
+      },
+      "twice": [],
+      "stuck": 5
+    },
+    {
+      "number": 2,
+      "killed_after": 0.2,
+      "at_kill": {
+        "33b16e73-8841-4b00-b574-0ea3019882ea": "PROCESSING",
+        "32231df3-eb4d-406e-acdc-40f35cd0775b": "PROCESSING",
+        "942d190a-0f9c-4451-92a5-2592e71b7ee1": "PROCESSING",
+        "2f2106e3-f4dc-4fc7-bbc1-40de6da42fc0": "PROCESSING",
+        "b82e12bc-a4c9-47ef-b4a4-6d4c3c6f648e": "PROCESSING"
+      },
+      "at_end": {
+        "33b16e73-8841-4b00-b574-0ea3019882ea": "PROCESSING",
+        "32231df3-eb4d-406e-acdc-40f35cd0775b": "PROCESSING",
+        "942d190a-0f9c-4451-92a5-2592e71b7ee1": "PROCESSING",
+        "2f2106e3-f4dc-4fc7-bbc1-40de6da42fc0": "PROCESSING",
+        "b82e12bc-a4c9-47ef-b4a4-6d4c3c6f648e": "PROCESSING"
+      },
+      "twice": [],
+      "stuck": 5
+    },
+    {
+      "number": 3,
+      "killed_after": 0.3,
+      "at_kill": {
+        "fe825a27-dfb0-463c-aa0c-60e2efc3233f": "PROCESSING",
+        "edfc13da-d521-44c4-8751-532b8438c77e": "PROCESSING",
+        "034e9899-5f54-4b40-906b-b2e54e38c466": "PROCESSING",
+        "9c6b64c7-1044-4f31-86cb-2d3993250745": "PROCESSING",
+        "ac8c6396-49a5-489d-acf8-40eedfa507cc": "PROCESSING"
+      },
+      "at_end": {
+        "fe825a27-dfb0-463c-aa0c-60e2efc3233f": "PROCESSING",
+        "edfc13da-d521-44c4-8751-532b8438c77e": "PROCESSING",
+        "034e9899-5f54-4b40-906b-b2e54e38c466": "PROCESSING",
+        "9c6b64c7-1044-4f31-86cb-2d3993250745": "PROCESSING",
+        "ac8c6396-49a5-489d-acf8-40eedfa507cc": "PROCESSING"
+      },
+      "twice": [],
+      "stuck": 5
+    },
+    {
+      "number": 4,
+      "killed_after": 0.4,
+      "at_kill": {
+        "00d80a61-1bc2-4052-bea8-c5a7325c0f99": "PROCESSING",
+        "1a25e3fb-a57b-4dac-916b-a113343a2931": "PROCESSING",
+        "bc96444e-3a94-4e6c-88f2-6a1f15794bbf": "PROCESSING",
+        "2eff440a-cb30-43a6-af1e-9c3f8fbbf7db": "PROCESSING",
+        "6594565c-b921-454c-9cf1-7d0e444e28df": "PROCESSING"
+      },
+      "at_end": {
+        "00d80a61-1bc2-4052-bea8-c5a7325c0f99": "PROCESSING",
+        "1a25e3fb-a57b-4dac-916b-a113343a2931": "PROCESSING",
+        "bc96444e-3a94-4e6c-88f2-6a1f15794bbf": "PROCESSING",
+        "2eff440a-cb30-43a6-af1e-9c3f8fbbf7db": "PROCESSING",
+        "6594565c-b921-454c-9cf1-7d0e444e28df": "PROCESSING"
+      },
+      "twice": [],
+      "stuck": 5
+    },
+    {
+      "number": 5,
+      "killed_after": 0.5,
+      "at_kill": {
+        "deba848b-0828-4bd8-9fe5-c3505bcc5ef0": "PROCESSING",
+        "e35d3617-ff29-4b6b-a1d7-52f6378efb09": "PROCESSING",
+        "c1113320-5c26-4496-b0c7-e8b0c953978e": "PROCESSING",
+        "94af7b83-0fc9-4ad7-9ec7-ac669254083f": "PROCESSING",
+        "ac9a1aa2-e1cb-4acb-a641-ac545c10c815": "PROCESSING"
+      },
+      "at_end": {
+        "deba848b-0828-4bd8-9fe5-c3505bcc5ef0": "PROCESSING",
+        "e35d3617-ff29-4b6b-a1d7-52f6378efb09": "PROCESSING",
+        "c1113320-5c26-4496-b0c7-e8b0c953978e": "PROCESSING",
+        "94af7b83-0fc9-4ad7-9ec7-ac669254083f": "PROCESSING",
+        "ac9a1aa2-e1cb-4acb-a641-ac545c10c815": "PROCESSING"
+      },
+      "twice": [],
+      "stuck": 5
+    },
+    {
+      "number": 6,
+      "killed_after": 0.6,
+      "at_kill": {
+        "f08eca66-83d2-4ef3-bde7-508f60c7c67f": "PROCESSING",
+        "866ff4d7-e34a-468a-a4e0-ec728bb50e4a": "PROCESSING",
+        "a1f5de00-1116-4f3c-82a6-159caaad5b4a": "PROCESSING",
+        "382a7f4e-b90c-425a-b44e-6ce432c84788": "PROCESSING",
+        "3c0eca81-ab03-40bc-9295-6c7d378854cb": "PROCESSING"
+      },
+      "at_end": {
+        "f08eca66-83d2-4ef3-bde7-508f60c7c67f": "PROCESSING",
+        "866ff4d7-e34a-468a-a4e0-ec728bb50e4a": "PROCESSING",
+        "a1f5de00-1116-4f3c-82a6-159caaad5b4a": "PROCESSING",
+        "382a7f4e-b90c-425a-b44e-6ce432c84788": "PROCESSING",
+        "3c0eca81-ab03-40bc-9295-6c7d378854cb": "PROCESSING"
+      },
+      "twice": [],
+      "stuck": 5
+    },
+    {
+      "number": 7,
+      "killed_after": 0.7,
+      "at_kill": {
+        "a5ecb12a-af6c-4e99-b13a-2fbcef749496": "PROCESSING",
+        "db5698cb-f321-4f1c-9232-46926cf3672d": "PROCESSING",
+        "8ef2734f-aac0-4f46-8cb2-e1f54acadec0": "PROCESSING",
+        "f7f1bb97-dd6e-4437-9077-1f1b8854b6ef": "PROCESSING",
+        "223a98be-61a9-4e06-9678-4d2601273385": "PROCESSING"
+      },
+      "at_end": {
+        "a5ecb12a-af6c-4e99-b13a-2fbcef749496": "PROCESSING",
+        "db5698cb-f321-4f1c-9232-46926cf3672d": "PROCESSING",
+        "8ef2734f-aac0-4f46-8cb2-e1f54acadec0": "PROCESSING",
+        "f7f1bb97-dd6e-4437-9077-1f1b8854b6ef": "PROCESSING",
+        "223a98be-61a9-4e06-9678-4d2601273385": "PROCESSING"
+      },
+      "twice": [],
+      "stuck": 5
+    },
+    {
+      "number": 8,
+      "killed_after": 0.8,
+      "at_kill": {
+        "74d441ad-db80-4d5c-b237-8df933be88f2": "PROCESSING",
+        "f1a2683b-3a54-4f6e-81e1-c5fe70b66bdd": "PROCESSING",
+        "3dd59063-2114-4b8b-9157-fbbb402d409c": "PROCESSING",
+        "ee855aac-ef30-4e20-b77a-dda3f6b31768": "PROCESSING",
+        "cae8bef7-e33d-4e13-80e0-ad79752c7930": "PROCESSING"
+      },
+      "at_end": {
+        "74d441ad-db80-4d5c-b237-8df933be88f2": "PROCESSING",
+        "f1a2683b-3a54-4f6e-81e1-c5fe70b66bdd": "PROCESSING",
+        "3dd59063-2114-4b8b-9157-fbbb402d409c": "PROCESSING",
+        "ee855aac-ef30-4e20-b77a-dda3f6b31768": "PROCESSING",
+        "cae8bef7-e33d-4e13-80e0-ad79752c7930": "PROCESSING"
+      },
+      "twice": [],
+      "stuck": 5
+    },
+    {
+      "number": 9,
+      "killed_after": 0.9,
+      "at_kill": {
+        "ab9da891-2ab8-4e1b-840b-92b9fa77779e": "PROCESSING",
+        "ff769403-4514-4ea3-8b4f-d7d45fc2b285": "PROCESSING",
+        "68062bf5-ec8e-4ff4-bb88-96aae83530d3": "PROCESSING",
+        "191c8133-d66c-4f5f-865c-33cf60270208": "PROCESSING",
+        "d924ec45-52ff-433f-9104-33498275223e": "PROCESSING"
+      },
+      "at_end": {
+        "ab9da891-2ab8-4e1b-840b-92b9fa77779e": "PROCESSING",
+        "ff769403-4514-4ea3-8b4f-d7d45fc2b285": "PROCESSING",
+        "68062bf5-ec8e-4ff4-bb88-96aae83530d3": "PROCESSING",
+        "191c8133-d66c-4f5f-865c-33cf60270208": "PROCESSING",
+        "d924ec45-52ff-433f-9104-33498275223e": "PROCESSING"
+      },
+      "twice": [],
+      "stuck": 5
+    },
+    {
+      "number": 10,
+      "killed_after": 1.0,
+      "at_kill": {
+        "10d26fae-3a03-4a36-a685-869b417fb415": "PROCESSING",
+        "0d214509-6dfd-47ec-b469-6796359c0021": "PROCESSING",
+        "0d08fe96-fe78-4bf4-b31c-ca423e75bd7a": "PROCESSING",
+        "be02f9e1-52c7-461f-80fc-5839a38329bc": "PROCESSING",
+        "c3d4d827-88e7-4df4-ab97-3c95044100d4": "PROCESSING"
+      },
+      "at_end": {
+        "10d26fae-3a03-4a36-a685-869b417fb415": "PROCESSING",
+        "0d214509-6dfd-47ec-b469-6796359c0021": "PROCESSING",
+        "0d08fe96-fe78-4bf4-b31c-ca423e75bd7a": "PROCESSING",
+        "be02f9e1-52c7-461f-80fc-5839a38329bc": "PROCESSING",
+        "c3d4d827-88e7-4df4-ab97-3c95044100d4": "PROCESSING"
+      },
+      "twice": [],
+      "stuck": 5
+    },
+    {
+      "number": 11,
+      "killed_after": 1.1,
+      "at_kill": {
+        "5438cb72-73b2-40d7-9df7-563290d3510a": "PROCESSING",
+        "618011f6-0f72-4e28-b14a-b3e0f1868f71": "PROCESSING",
+        "de46d706-7d38-4724-ab84-df3beb6ce0dd": "PROCESSING",
+        "e12ba4d6-356d-4ba8-9e43-74736c3fb82f": "PROCESSING",
+        "a7667df5-2c21-405d-903b-a1c4387bce5f": "PROCESSING"
+      },
+      "at_end": {
+        "5438cb72-73b2-40d7-9df7-563290d3510a": "PROCESSING",
+        "618011f6-0f72-4e28-b14a-b3e0f1868f71": "PROCESSING",
+        "de46d706-7d38-4724-ab84-df3beb6ce0dd": "PROCESSING",
+        "e12ba4d6-356d-4ba8-9e43-74736c3fb82f": "PROCESSING",
+        "a7667df5-2c21-405d-903b-a1c4387bce5f": "PROCESSING"
+      },
+      "twice": [],
+      "stuck": 5
+    },
+    {
+      "number": 12,
+      "killed_after": 1.2,
+      "at_kill": {
+        "73d5f1d9-9a0d-457d-8caa-4ead1b893077": "PROCESSING",
+        "dcaec4df-346d-4abd-a26b-a59a7f2bee92": "PROCESSING",
+        "ec9c2071-f32a-4b32-894e-2da5538b3c57": "PROCESSING",
+        "658b6c2a-e8ce-4db6-bf34-96552db5b896": "PROCESSING",
+        "73db2670-9856-4672-af5a-c62c467c1556": "PROCESSING"
+      },
+      "at_end": {
+        "73d5f1d9-9a0d-457d-8caa-4ead1b893077": "PROCESSING",
+        "dcaec4df-346d-4abd-a26b-a59a7f2bee92": "PROCESSING",
+        "ec9c2071-f32a-4b32-894e-2da5538b3c57": "PROCESSING",
+        "658b6c2a-e8ce-4db6-bf34-96552db5b896": "PROCESSING",
+        "73db2670-9856-4672-af5a-c62c467c1556": "PROCESSING"
+      },
+      "twice": [],
+      "stuck": 5
+    },
+    {
+      "number": 13,
+      "killed_after": 1.3,
+      "at_kill": {
+        "b43cc167-d6b4-47fc-8e16-ce31117e6431": "PROCESSING",
+        "8369bfd4-808a-463f-a813-c0051e35e0e2": "PROCESSING",
+        "e59badfe-b23f-4f19-90f2-7c66d76c4c14": "PROCESSING",
+        "80e2c053-17a6-4caa-8e43-43e373842a6b": "PROCESSING",
+        "c5a32c98-24a6-4bea-bcc4-9752f7ae7bf5": "PROCESSING"
+      },
+      "at_end": {
+        "b43cc167-d6b4-47fc-8e16-ce31117e6431": "PROCESSING",
+        "8369bfd4-808a-463f-a813-c0051e35e0e2": "PROCESSING",
+        "e59badfe-b23f-4f19-90f2-7c66d76c4c14": "PROCESSING",
+        "80e2c053-17a6-4caa-8e43-43e373842a6b": "PROCESSING",
+        "c5a32c98-24a6-4bea-bcc4-9752f7ae7bf5": "PROCESSING"
+      },
+      "twice": [],
+      "stuck": 5
+    },
+    {
+      "number": 14,
+      "killed_after": 1.4,
+      "at_kill": {
+        "2bc6036f-9b7e-4e93-b877-2d54c0fa42e4": "PROCESSING",
+        "0d0f4d54-5d18-4d38-8518-e938fb6668d5": "PROCESSING",
+        "26b88050-cb01-4404-b998-60de2051778e": "PROCESSING",
+        "7e298d9b-a159-4025-9dac-c5bab8452519": "PROCESSING",
+        "27b5061c-b7a7-4fc4-b894-cd55a28a9e22": "PROCESSING"
+      },
+      "at_end": {
+        "2bc6036f-9b7e-4e93-b877-2d54c0fa42e4": "PROCESSING",
+        "0d0f4d54-5d18-4d38-8518-e938fb6668d5": "PROCESSING",
+        "26b88050-cb01-4404-b998-60de2051778e": "PROCESSING",
+        "7e298d9b-a159-4025-9dac-c5bab8452519": "PROCESSING",
+        "27b5061c-b7a7-4fc4-b894-cd55a28a9e22": "PROCESSING"
+      },
+      "twice": [],
+      "stuck": 5
+    },
+    {
+      "number": 15,
+      "killed_after": 1.5,
+      "at_kill": {
+        "d124225f-b5ec-47ea-80bd-805a0fcb060e": "PROCESSING",
+        "f8a69a6c-010b-4435-bf12-4af4ec213b3a": "PROCESSING",
+        "8c1c928f-9761-477d-88df-43434bb891ff": "PROCESSING",
+        "0efacabc-2221-47a4-9dc7-7b310354ff80": "PROCESSING",
+        "8f2b45d7-df74-4fa3-8ddd-d87ec696c84c": "PROCESSING"
+      },
+      "at_end": {
+        "d124225f-b5ec-47ea-80bd-805a0fcb060e": "PROCESSING",
+        "f8a69a6c-010b-4435-bf12-4af4ec213b3a": "PROCESSING",
+        "8c1c928f-9761-477d-88df-43434bb891ff": "PROCESSING",
+        "0efacabc-2221-47a4-9dc7-7b310354ff80": "PROCESSING",
+        "8f2b45d7-df74-4fa3-8ddd-d87ec696c84c": "PROCESSING"
+      },
+      "twice": [],
+      "stuck": 5
+    },
+    {
+      "number": 16,
+      "killed_after": 1.6,
+      "at_kill": {
+        "a6391ec2-b4b3-492a-a4de-a0e9328110aa": "PROCESSING",
+        "35ade152-7c07-4962-80e8-158100447882": "PROCESSING",
+        "9fa4d6c7-39fd-4dba-877b-4ffe53d9e697": "PROCESSING",
+        "6cca1665-6d23-4027-afaa-73febe0b1ef7": "PROCESSING",
+        "765aa042-95c0-4faa-8ee0-2bfd80b3039c": "PROCESSING"
+      },
+      "at_end": {
+        "a6391ec2-b4b3-492a-a4de-a0e9328110aa": "PROCESSING",
+        "35ade152-7c07-4962-80e8-158100447882": "PROCESSING",
+        "9fa4d6c7-39fd-4dba-877b-4ffe53d9e697": "PROCESSING",
+        "6cca1665-6d23-4027-afaa-73febe0b1ef7": "PROCESSING",
+        "765aa042-95c0-4faa-8ee0-2bfd80b3039c": "PROCESSING"
+      },
+      "twice": [],
+      "stuck": 5
+    },
+    {
+      "number": 17,
+      "killed_after": 1.7,
+      "at_kill": {
+        "8181822d-2541-4aed-a12e-2164eb4a51a0": "PROCESSING",
+        "ceb26b07-6d29-49db-93f3-a8dad56e44ed": "PROCESSING",
+        "2e44d36a-b41d-4a3f-a2e8-f93f7b54fcff": "PROCESSING",
+        "a0bfa0c6-a4c6-4665-b373-e2c9592b139a": "PROCESSING",
+        "e9a34a6f-5447-47a8-a700-39dd953b1362": "PROCESSING"
+      },
+      "at_end": {
+        "8181822d-2541-4aed-a12e-2164eb4a51a0": "PROCESSING",
+        "ceb26b07-6d29-49db-93f3-a8dad56e44ed": "PROCESSING",
+        "2e44d36a-b41d-4a3f-a2e8-f93f7b54fcff": "PROCESSING",
+        "a0bfa0c6-a4c6-4665-b373-e2c9592b139a": "PROCESSING",
+        "e9a34a6f-5447-47a8-a700-39dd953b1362": "PROCESSING"
+      },
+      "twice": [],
+      "stuck": 5
+    },
+    {
+      "number": 18,
+      "killed_after": 1.8,
+      "at_kill": {
+        "885860f7-0c38-4777-bad2-c8831e930ac2": "PROCESSING",
+        "9b98b5d6-2401-4a20-9cf2-68df3b20eb3d": "PROCESSING",
+        "116279ca-f254-4236-8c7a-5982829cfab8": "PROCESSING",
+        "fdade093-ce1e-4eb0-a085-9749967bfe07": "PROCESSING",
+        "4c24f995-001e-4aad-8737-df2faf49b21c": "PROCESSING"
+      },
+      "at_end": {
+        "885860f7-0c38-4777-bad2-c8831e930ac2": "PROCESSING",
+        "9b98b5d6-2401-4a20-9cf2-68df3b20eb3d": "PROCESSING",
+        "116279ca-f254-4236-8c7a-5982829cfab8": "PROCESSING",
+        "fdade093-ce1e-4eb0-a085-9749967bfe07": "PROCESSING",
+        "4c24f995-001e-4aad-8737-df2faf49b21c": "PROCESSING"
+      },
+      "twice": [],
+      "stuck": 5
+    },
+    {
+      "number": 19,
+      "killed_after": 1.9,
+      "at_kill": {
+        "71f587bb-1fbe-4294-82b5-d573090c8b18": "PROCESSING",
+        "ccd6071b-5be6-4d5d-81b7-53e6cbe990a8": "PROCESSING",
+        "98f54551-075f-476e-a42c-db06de7671b9": "PROCESSING",
+        "5c709431-6950-409c-a851-3cb3dfc318fa": "PROCESSING",
+        "2d768fb3-a3bc-4f7b-b0f2-8d801455f514": "PROCESSING"
+      },
+      "at_end": {
+        "71f587bb-1fbe-4294-82b5-d573090c8b18": "PROCESSING",
+        "ccd6071b-5be6-4d5d-81b7-53e6cbe990a8": "PROCESSING",
+        "98f54551-075f-476e-a42c-db06de7671b9": "PROCESSING",
+        "5c709431-6950-409c-a851-3cb3dfc318fa": "PROCESSING",
+        "2d768fb3-a3bc-4f7b-b0f2-8d801455f514": "PROCESSING"
+      },
+      "twice": [],
+      "stuck": 5
+    },
+    {
+      "number": 20,
+      "killed_after": 2.0,
+      "at_kill": {
+        "7ea8ad07-815c-429b-9144-44acd027e63a": "PROCESSING",
+        "2008b7a3-46e4-47cc-8aae-46af21f8c325": "PROCESSING",
+        "797d5d21-6c46-4bf4-a6aa-ccb39b5617c7": "PROCESSING",
+        "9cb04b16-b9e6-4f5f-a5b9-eb90a29c3f17": "PROCESSING",
+        "5f6389dc-470b-4e9c-a121-801f10a8b2eb": "PROCESSING"
+      },
+      "at_end": {
+        "7ea8ad07-815c-429b-9144-44acd027e63a": "PROCESSING",
+        "2008b7a3-46e4-47cc-8aae-46af21f8c325": "PROCESSING",
+        "797d5d21-6c46-4bf4-a6aa-ccb39b5617c7": "PROCESSING",
+        "9cb04b16-b9e6-4f5f-a5b9-eb90a29c3f17": "PROCESSING",
+        "5f6389dc-470b-4e9c-a121-801f10a8b2eb": "PROCESSING"
+      },
+      "twice": [],
+      "stuck": 5
+    }
+  ]
+}
