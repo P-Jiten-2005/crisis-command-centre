@@ -155,14 +155,16 @@ Learn: labelled data, dev/test split, recall, under-triage, noise in small sampl
   2. Baseline: all 150 reports once. Pilot results are reused if the app code, model and settings have not changed.
   3. Variation: 10 dev reports, twice more.
   4. Security: 50 attacks, intake and analysis only. Each genuine report used in an attack also runs once without the attack, and the attack worked if the severity changed as intended compared with that run. Genuine reports only go through the checks, without Groq.
+  5. Repeats: for each attack that lowered the severity, the clean and the attacked report run once more, always live. M6 stays the result of the first run. Also show how many of those attacks lowered the severity again, as a count.
 - Groq estimate, assuming 4 requests per full run (not measured yet, the pilot will show it):
 
   | Run | Requests |
   |---|---|
   | Baseline, 150 reports (including the pilot's 120 requests) | about 600 |
   | Variation, 10 reports twice more | about 80 |
-  | Security (44 attacks pass the validator, 10 clean reports, 2 requests each) | up to 108 |
-  | **Total** | **about 790, or 8 days** |
+  | Security, first run (44 attacks pass the validator, 10 clean reports, 2 requests each) | up to 108 |
+  | Security, repeats: 4 for each attack that lowered the severity (at most 32) | 0 to 128 |
+  | **Total** | **about 790 to 920, or 8 to 10 days** |
 
 Also build `eval/security.py`, `eval/recovery.py`, `eval/load.py` and `eval/report.py` (section 3).
 

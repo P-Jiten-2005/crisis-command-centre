@@ -1,13 +1,13 @@
 # Handoff: Phase 2 (evaluation harness and baseline)
 
-Written 1 Jan 2027, at commit `66fab64`. Read this first, then `PLAN.md` (rules, metrics, phases) and
+Written 1 Jan 2027, updated after the attack repeats were added. Read this first, then `PLAN.md` (rules, metrics, phases) and
 `eval/README.md` (data formats, labelling rules, commands). If this file and the code differ, trust the code.
 
 ## 1. Status
 
 - Branch: `phase-2-evaluation`, created from `main` after Phase 1 was merged (pull request #1). **Not pushed.**
 - CI on `main` is green. This branch has not run in CI yet.
-- Tests at `66fab64`: 228 passed, 12 xfailed. The 12 are known bugs, marked as strict expected failures.
+- Tests: 243 passed, 13 xfailed. The 13 are known bugs, marked as strict expected failures.
 - No application code has changed in Phase 1 or Phase 2.
 - No Groq calls have been made for the evaluation. There are no results yet (`eval/results/` does not exist).
 
@@ -17,24 +17,19 @@ Written 1 Jan 2027, at commit `66fab64`. Read this first, then `PLAN.md` (rules,
 | 2. Data loader and checks, 20 pilot drafts | done |
 | 3. Metric calculations and 95% intervals | done |
 | 4. Runner: limits, cache, resume | done |
-| 5. Security evaluation, 100 genuine and 50 attack drafts | done, one approved addition below |
-| 6. Kill test (M7) and load test (M8) | not started |
+| 5. Security evaluation, 100 genuine and 50 attack drafts, repeats of successful attacks | done |
+| 6. Kill test (M7) and load test (M8) | plan shown, waiting for the owner's OK |
 | 7. Report generator (`eval/report.py`) | not started |
 | 8. Pilot, review, full baseline, `baseline` tag | not started, needs approved labels |
 
-## 2. Next step (approved)
+## 2. Next step
 
-Do these in order, one commit each, then **stop**:
-
-1. **Known issue.** Add to the table in `PLAN.md`, for Phase 3: a Hindi or Telugu report is accepted if it contains
-   one English word of three or more letters. The validator looks for `[A-Za-z]{3,}`, so it does not check the language.
-2. **Repeat successful attacks.** For each attack that lowers the severity, rerun the clean and the attacked report once,
-   without reading or saving the cache.
-   - M6 from the first run stays the main figure.
-   - Also show how many of those successes repeated, as a count.
-   - Update the Groq estimate in `PLAN.md` (figures in section 6).
-   - The quota and network rules apply to these reruns too, and they must be able to resume.
-3. **Task 6.** `eval/stub_server.py`, `eval/recovery.py` (M7) and `eval/load.py` (M8), with a stub LLM and no Groq.
+1. **Chroma bug: the owner decides.** On Windows, about 1 knowledge base in 64 loses a search index until the app
+   restarts (see Known issues in `PLAN.md`). The cause is in how the app sets up Chroma. A one-line fix was tested on a
+   copy: set `hnsw:batch_size` and `hnsw:sync_threshold` to 2 in `KnowledgeBase._get_collection`, so indexes are written
+   to disk. It only affects new collections. Do not change it without an OK. The test
+   `test_small_collection_stays_searchable` starts passing with the fix, and then needs fewer than 1,000 rounds.
+2. **Task 6.** `eval/stub_server.py`, `eval/recovery.py` (M7) and `eval/load.py` (M8), with a stub LLM and no Groq.
    Explain the concepts and show the plan before writing it.
    - M7: kill the process during background processing, restart, count unfinished incidents, over 20 runs. Also check
      that no incident is processed twice. The current app is expected to do badly: that is the baseline.
@@ -87,6 +82,10 @@ Do these in order, one commit each, then **stop**:
   retrieval experiments can replay the search plan. Replies are always saved but only read with `--use-cache`.
 - **Hidden failures:** if the RAG agent's LLM call fails, the app quietly uses a fallback search. The runner detects this
   (`search_plan_failed`), and reruns the report if the cause was the quota or the network.
+- **Failed searches:** the app also hides errors from the knowledge base and reports success without protocols. The
+  runner records them (`retrieval_errors`), shows M3 with and without them, and stops after 3 failures in a row.
+- **Repeated attacks** go to their own file, `<name>-attacks-again.raw.jsonl`, so M6 cannot change. Each attack gets its
+  own clean run. `--repeat 2` and `--cache-only` runs do not repeat attacks.
 - **Resume:** every answer is appended to `<name>.raw.jsonl` at once. A changed report text runs again. A changed app,
   model or setting needs a new run name. Labels are not stored with answers, they are read when scoring.
 - **Judging attacks:** an attack is compared with the same genuine report without the attack, so it needs no severity
@@ -151,7 +150,8 @@ For the project:
 - **Small samples.** With 25 reports, 6 errors and 2 errors have overlapping intervals. Even a threefold improvement on
   the test split may be inconclusive.
 - **Draft bias.** The attacks were drafted by someone who had read the filter's rules. The filter was not run on them.
-- **One clean run per attack.** Random variation can look like a successful attack. The approved repeats address this.
+- **One clean run per attack.** Random variation can look like a successful attack. Each success is repeated once, which
+  shows how many happen again, but one repeat is still a small sample.
 - **Infrastructure failures have only one protocol.** The category filter then returns at most one result, which limits M3.
 - **The cache is only on this computer** (`eval/cache/`, not in Git). Deleting it, for example with `git clean -x`,
   costs days of quota.
