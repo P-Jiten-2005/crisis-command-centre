@@ -32,6 +32,20 @@ def test_invalid_submission_is_rejected(fields, message):
         IncidentSubmission(**fields)
 
 
+# Known bug, to fix in Phase 3 (see PLAN.md).
+@pytest.mark.xfail(raises=ValidationError, strict=True, reason="The validator requires English letters")
+@pytest.mark.parametrize(
+    "report",
+    [
+        "हैदराबाद में बाढ़ का पानी घरों में घुस गया है, लोग फंसे हुए हैं",
+        "విజయవాడలో వరద నీరు ఇళ్లలోకి వచ్చింది, ప్రజలు చిక్కుకున్నారు",
+    ],
+    ids=["hindi", "telugu"],
+)
+def test_report_in_indian_language_is_accepted(report):
+    assert IncidentSubmission(report=report).report
+
+
 def test_clean_text_removes_control_characters_and_extra_blank_lines():
     assert clean_text(" a\x00b\n\n\n\n\n\nc ") == "ab\n\n\nc"
 

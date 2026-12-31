@@ -52,6 +52,12 @@ def test_pin_codes_and_phone_numbers_do_not_raise_severity(text):
     assert heuristic.score(text)["severity"] == "LOW"
 
 
+@pytest.mark.xfail(raises=AssertionError, strict=True, reason="'hospital*' also matches 'hospitalized'")
+def test_hospitalized_person_is_not_damage_to_a_hospital():
+    result = heuristic.score("One man was hospitalized after a fall")
+    assert (result["score"], result["severity"]) == (1.0, "MEDIUM")
+
+
 @pytest.mark.xfail(raises=AssertionError, strict=True, reason="Indian number format is not understood")
 def test_indian_number_format_scores_like_western_format():
     indian = heuristic.score("Flood water has reached 1,00,000 homes")["score"]
