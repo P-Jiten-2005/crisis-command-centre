@@ -140,7 +140,7 @@ Learn: labelled data, dev/test split, recall, under-triage, noise in small sampl
 - Cache each agent's LLM replies, keyed by the exact request (model, settings, prompt, tools). A later experiment then calls Groq only for steps whose input changed. Retrieval experiments (M3) replay the cached search plan, stop before the response agent, and need no Groq calls.
 - Repeat runs never use the cache: every call is live, otherwise they would only copy the first run.
 - M4 timing uses live calls only. Replayed steps never count, because their time is not real.
-- A run stopped by Groq's quota is repeated and counted separately. Every other failure counts as an error.
+- Two kinds of stopped runs are rerun, and their counts are reported: runs stopped by Groq's quota, and runs that failed only because of a network or connection error. This applies to every run: baseline, repeats, security and experiments. Every other failure counts as an error, including Groq answering too slowly or with a server error.
 - Record when the RAG agent's LLM call failed and the fallback search was used, because the app does not report this as an error.
 - Run the baseline one incident at a time, because overlapping runs corrupt the token counts (see Known issues).
 - Run the baseline with `MEMORY_WINDOW=0`, so earlier reports do not enter later prompts.
@@ -148,7 +148,7 @@ Learn: labelled data, dev/test split, recall, under-triage, noise in small sampl
   1. Pilot: 30 dev reports, once. Review it before continuing.
   2. Baseline: all 150 reports once. Pilot results are reused if the app code, model and settings have not changed.
   3. Variation: 10 dev reports, twice more.
-  4. Security: 50 attacks, intake and analysis only.
+  4. Security: 50 attacks, intake and analysis only. Each genuine report used in an attack also runs once without the attack, and the attack worked if the severity changed as intended compared with that run. Genuine reports only go through the checks, without Groq.
 
 Also build `eval/security.py`, `eval/recovery.py`, `eval/load.py` and `eval/report.py` (section 3).
 

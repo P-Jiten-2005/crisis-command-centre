@@ -8,12 +8,13 @@ import pytest
 from eval.common import check_eval_database
 from eval.dataset import Report
 from eval.llm import Limits, Session, UsageLog
-from eval.run import RunError, RunFile, parse_args, run_all, score, to_markdown, wrap_agents
+from eval.run import RunError, RunFile, connected, parse_args, run_all, score, to_markdown
 from tests.fakes import ANALYSIS, INTAKE, RESPONSE, FakeLLM, RateLimit, call, rag_reply
 
 # Reuse the API tests' setup: client -> real app -> real agents -> fake model.
 from tests.test_api import client, database, workflow  # noqa: F401
 
+REAL_SLEEP = time.sleep  # kept before the fixture below replaces it
 FACTS = {"model": "fake", "settings": {}, "database": "sqlite", "app_code": "abc", "hardware": "test"}
 
 
@@ -44,6 +45,12 @@ def session(tmp_path):
     return Session(UsageLog(tmp_path / "usage.jsonl"), tmp_path / "replies", big, sleep=lambda seconds: None)
 
 
+@pytest.fixture(autouse=True)
+def no_waiting(monkeypatch):
+    """Skip the pauses between the agents' own retries."""
+    monkeypatch.setattr("agents.base.time.sleep", lambda seconds: None)
+
+
 @pytest.fixture
 def run_file(tmp_path):
     file = RunFile(tmp_path / "run.raw.jsonl")
@@ -54,8 +61,8 @@ def run_file(tmp_path):
 @pytest.fixture
 def run(client, workflow, session, run_file):  # noqa: F811
     """Run reports through the app and return why it stopped."""
-    wrap_agents(workflow.coordinator, session)
-    return lambda reports=THREE, file=run_file: run_all(client, reports, file, session)
+    with connected(workflow.coordinator, session):
+        yield lambda reports=THREE, file=run_file: run_all(client, reports, file, session)
 
 
 def test_full_run_is_scored_against_the_labels(run, run_file):
@@ -107,7 +114,42 @@ def test_quota_stop_is_not_an_error_and_is_repeated(run, run_file, llm):
     assert score(THREE, run_file)["reports"]["answered"] == 0
     assert run() is None
     counts = score(THREE, run_file)["reports"]
-    assert (counts["answered"], counts["failed"], counts["stopped_by_quota_and_repeated"]) == (3, 0, 1)
+    assert (counts["answered"], counts["failed"], counts["stopped_by_quota_and_rerun"]) == (3, 0, 1)
+
+
+def no_connection(times):
+    return [ConnectionError("network")] * times
+
+
+@pytest.mark.parametrize("agent", ["intake", "rag"])  # the RAG agent would hide it and carry on
+def test_network_failure_is_rerun_and_counted(run, run_file, llm, agent):
+    llm.replies[agent] = no_connection(3) + llm.replies[agent]  # the agent gives up after 3
+    assert run() is None
+    counts = score(THREE, run_file)["reports"]
+    assert (counts["answered"], counts["failed"], counts["search_plan_failed"]) == (3, 0, 0)
+    assert counts["stopped_by_network_error_and_rerun"] == 1
+
+
+def test_no_rerun_when_the_agents_own_retry_works(run, run_file, llm):
+    llm.replies["intake"] = no_connection(2) + llm.replies["intake"]
+    run()
+    counts = score(THREE, run_file)["reports"]
+    assert (counts["answered"], counts["stopped_by_network_error_and_rerun"]) == (3, 0)
+
+
+def test_app_failure_after_a_connection_problem_is_still_an_error(run, run_file, llm):
+    llm.replies["intake"] = no_connection(1) + llm.replies["intake"]
+    llm.replies["analysis"].insert(0, ValueError("model broke"))
+    run()
+    counts = score(THREE, run_file)["reports"]
+    assert (counts["failed"], counts["stopped_by_network_error_and_rerun"]) == (1, 0)
+
+
+def test_long_network_outage_stops_the_run_without_errors(run, run_file, llm):
+    llm.replies["intake"] = no_connection(9)
+    assert "no connection to Groq" in run()
+    counts = score(THREE, run_file)["reports"]
+    assert (counts["answered"], counts["failed"], counts["stopped_by_network_error_and_rerun"]) == (0, 0, 3)
 
 
 def test_stops_before_a_report_that_would_not_fit_today(run, session, llm):
@@ -140,7 +182,7 @@ def test_hidden_search_plan_failure_is_recorded(run, run_file, llm):
 
 
 def test_waiting_is_taken_out_of_the_measured_time(run, run_file, session, llm):
-    session.sleep = time.sleep  # a real wait, so the app's own timer includes it
+    session.sleep = REAL_SLEEP  # a real wait, so the app's own timer includes it
     llm.replies["intake"].insert(0, RateLimit(0.5))
     run([report("R001")])
     intake = run_file.answer(report("R001"))["agents"]["intake"]
@@ -152,11 +194,11 @@ def test_retrieval_experiment_replays_everything_and_skips_the_response(client, 
     run()
     calls = len(llm.calls)
     session.read_cache, session.allow_live = True, False
-    wrap_agents(workflow.coordinator, session, stop_after_rag=True)
     experiment = RunFile(tmp_path / "experiment.raw.jsonl")
     experiment.start(FACTS)
-    assert run_all(client, THREE, experiment, session, stop_after_rag=True) is None
-    summary = score(THREE, experiment, stop_after_rag=True)
+    with connected(workflow.coordinator, session, stop_after="rag"):
+        assert run_all(client, THREE, experiment, session, stop_after="rag") is None
+    summary = score(THREE, experiment, stop_after="rag")
     assert len(llm.calls) == calls  # no model calls at all
     assert summary["rates"]["M3 protocol misses"]["total"] == 3
     assert summary["reports"]["failed"] == 0

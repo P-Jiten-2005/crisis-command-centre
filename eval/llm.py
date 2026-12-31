@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import httpx
 from langchain_core.messages import AIMessage, convert_to_openai_messages, message_to_dict, messages_from_dict
 from langchain_core.utils.function_calling import convert_to_openai_tool
 
@@ -78,11 +79,18 @@ class Session:
     paused: dict[str, float] = field(default_factory=lambda: defaultdict(float))  # seconds, per agent
     replayed: int = 0
     stop_reason: str | None = None  # set when the report's result must not be used
+    stop_kind: str | None = None  # "quota", "setup" or "not_saved"
+    no_connection: set[str] = field(default_factory=set)  # agents whose latest request got no connection
 
     def start_report(self) -> None:
         """Forget what happened during the previous report."""
         self.paused.clear()
-        self.replayed, self.stop_reason = 0, None
+        self.no_connection.clear()
+        self.replayed, self.stop_reason, self.stop_kind = 0, None, None
+
+    def stop(self, kind: str, reason: str) -> None:
+        """Mark the current report's result as unusable."""
+        self.stop_kind, self.stop_reason = kind, reason
 
     def has_room_for_report(self, requests: int = 4, tokens: int = 8_000) -> bool:
         """Whether today's quota is enough for one more typical report."""
@@ -140,7 +148,9 @@ class _BoundEvalLLM:
             session.replayed += 1
             return messages_from_dict([json.loads(file.read_text("utf-8"))["reply"]])[0]
         if not session.allow_live:
-            session.stop_reason = f"the {self.agent} agent sent a request that was never saved; run without --cache-only"
+            session.stop(
+                "not_saved", f"the {self.agent} agent sent a request that was never saved; run without --cache-only"
+            )
             raise NotCached(session.stop_reason)
 
         reply = self._ask(messages, estimate=len(request) // 4 + 1_000)
@@ -167,7 +177,9 @@ class _BoundEvalLLM:
             except Exception as exc:
                 status = getattr(exc, "status_code", None)
                 if status in SETUP_ERRORS:
-                    session.stop_reason = f"setup problem (HTTP {status}): check the API key and model name"
+                    session.stop("setup", f"setup problem (HTTP {status}): check the API key and model name")
+                if is_network_error(exc):
+                    session.no_connection.add(self.agent)
                 if status != 429:
                     session.usage.add(0)
                     raise
@@ -177,9 +189,19 @@ class _BoundEvalLLM:
                 session.pause(self.agent, wait)
                 continue
             session.usage.add((reply.usage_metadata or {}).get("total_tokens", 0))
+            session.no_connection.discard(self.agent)  # an agent's own retry worked
             return reply
-        session.stop_reason = "Groq's daily quota is used up"
+        session.stop("quota", "Groq's daily quota is used up")
         raise QuotaReached(session.stop_reason)
+
+
+def is_network_error(exc: BaseException) -> bool:
+    """Whether the request never got a working connection. A slow answer from Groq is not a network error."""
+    from groq import APIConnectionError, APITimeoutError
+
+    if isinstance(exc, APITimeoutError):
+        return isinstance(exc.__cause__, httpx.ConnectTimeout)
+    return isinstance(exc, (APIConnectionError, ConnectionError, httpx.NetworkError, httpx.ConnectTimeout))
 
 
 def _retry_after(exc: Exception) -> float:

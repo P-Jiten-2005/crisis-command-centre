@@ -2,12 +2,14 @@
 
 import json
 
+import groq
+import httpx
 import pytest
 from langchain_core.messages import HumanMessage
 
 from agents.base import make_output_tool
 from agents.schemas import IncidentData
-from eval.llm import DAY, EvalLLM, Limits, NotCached, QuotaReached, Session, UsageLog
+from eval.llm import DAY, EvalLLM, Limits, NotCached, QuotaReached, Session, UsageLog, is_network_error
 from tests.fakes import INTAKE, FakeLLM, RateLimit, call
 
 TOOL = make_output_tool("submit_incident_record", "Submit.", IncidentData)
@@ -126,6 +128,27 @@ def test_wrong_key_is_a_setup_problem(session):
     with pytest.raises(Exception, match="bad key"):
         ask(session, error)
     assert "check the API key" in session.stop_reason
+
+
+def groq_error(kind, cause):
+    error = getattr(groq, kind)(request=httpx.Request("POST", "https://example.com"))
+    error.__cause__ = cause
+    return error
+
+
+@pytest.mark.parametrize(
+    ("error", "network"),
+    [
+        (groq_error("APIConnectionError", httpx.ConnectError("no route")), True),
+        (groq_error("APITimeoutError", httpx.ConnectTimeout("no route")), True),
+        (groq_error("APITimeoutError", httpx.ReadTimeout("too slow")), False),  # Groq was reached
+        (type("ServerError", (Exception,), {"status_code": 503})("busy"), False),
+        (ValueError("model broke"), False),
+    ],
+    ids=["no_connection", "connect_timeout", "slow_answer", "server_error", "app_error"],
+)
+def test_only_connection_problems_are_network_errors(error, network):
+    assert is_network_error(error) is network
 
 
 def test_other_errors_reach_the_agent_unchanged(session):

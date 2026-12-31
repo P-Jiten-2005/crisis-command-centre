@@ -43,6 +43,11 @@ class Report(BaseModel):
     status: Literal["unreviewed", "approved"]
     notes: str = ""
 
+    @property
+    def payload(self) -> dict[str, str]:
+        """What is submitted to the API."""
+        return {"report": self.report}
+
     @field_validator("report")
     @classmethod
     def _has_text(cls, value: str) -> str:

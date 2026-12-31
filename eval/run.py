@@ -20,9 +20,12 @@ import argparse
 import hashlib
 import json
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from eval.common import CACHE_DIR, RESULTS_DIR, git_facts, run_facts, use_eval_environment
 from eval.dataset import REPORTS_FILE, DatasetError, Report, load_approved
@@ -34,6 +37,7 @@ from eval.metrics import (
 
 AGENTS = ("intake", "analysis", "rag", "response")
 MAX_FAILURES_IN_A_ROW = 3
+NETWORK_TRIES, NETWORK_WAIT = 3, 30  # tries per report, and seconds between them
 REJECTED_BY = {422: "validator", 400: "injection_filter"}
 
 
@@ -41,38 +45,81 @@ class RunError(RuntimeError):
     """The run cannot start or continue."""
 
 
+class Item(Protocol):
+    """Anything that can be submitted: a labelled report, a genuine report or an attack."""
+
+    id: str
+
+    @property
+    def payload(self) -> dict[str, str]:
+        """The JSON body for ``POST /incident``."""
+
+
 # --- Connecting to the app ---
 
 
-def wrap_agents(coordinator: Any, session: Session, stop_after_rag: bool = False) -> None:
-    """Put :class:`EvalLLM` between each agent and its model. App files are not changed."""
-    for name in AGENTS:
-        agent = getattr(coordinator, name)
-        agent.llm = EvalLLM(agent.llm, name, session)
-    if stop_after_rag:
-        coordinator.response = lambda state: {"errors": []}  # does nothing
+def _do_nothing(state: Any) -> dict[str, Any]:
+    """Takes the place of an agent that is not needed."""
+    return {"errors": []}
+
+
+@contextmanager
+def connected(coordinator: Any, session: Session, stop_after: str | None = None) -> Iterator[None]:
+    """Put :class:`EvalLLM` between each agent and its model, and leave out the agents after ``stop_after``.
+
+    ``stop_after`` is an agent name, ``"checks"`` for only the validator and injection filter, or ``None``
+    for the full run. App files are not changed, and everything is put back at the end.
+    """
+    agents = {name: getattr(coordinator, name) for name in AGENTS}
+    models = {name: getattr(agent, "llm", None) for name, agent in agents.items()}
+    last = {None: len(AGENTS), "checks": 0}.get(stop_after)
+    needed = AGENTS[: AGENTS.index(stop_after) + 1 if last is None else last]
+    for name, agent in agents.items():
+        if name in needed:
+            agent.llm = EvalLLM(agent.llm, name, session)
+        else:
+            setattr(coordinator, name, _do_nothing)
+    coordinator.graph = coordinator._build_graph()
+    try:
+        yield
+    finally:
+        for name, agent in agents.items():
+            if name in needed:
+                agent.llm = models[name]
+            setattr(coordinator, name, agent)
         coordinator.graph = coordinator._build_graph()
 
 
-def run_report(client: Any, report: Report, session: Session, stop_after_rag: bool = False) -> dict[str, Any]:
-    """Submit one report and return what the system answered."""
+def _completed(body: dict[str, Any], runs: dict[str, Any], stop_after: str | None) -> bool:
+    """Whether every needed step worked."""
+    if stop_after is None:
+        return body["status"] == "COMPLETED"
+    return stop_after == "checks" or runs.get(stop_after, {}).get("status") == "success"
+
+
+def run_item(client: Any, item: Item, session: Session, stop_after: str | None = None) -> dict[str, Any]:
+    """Submit one item and return what the system answered."""
     session.start_report()
-    response = client.post("/incident", json={"report": report.report})
+    response = client.post("/incident", json=item.payload)
     record: dict[str, Any] = {
-        "id": report.id,
-        "report_hash": report_hash(report),
+        "id": item.id,
+        "input_hash": input_hash(item),
         "date": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
-    if session.stop_reason:
-        return {**record, "discarded": session.stop_reason}
+    if session.stop_kind:
+        return {**record, "discarded": session.stop_kind, "reason": session.stop_reason}
+    if session.no_connection:
+        reason = f"no connection to Groq ({', '.join(sorted(session.no_connection))} agent)"
+        return {**record, "discarded": "network", "reason": reason}
     if response.status_code in REJECTED_BY:
         return {**record, "completed": False, "stopped_by": REJECTED_BY[response.status_code]}
     if response.status_code != 201:
         return {**record, "completed": False, "error": f"HTTP {response.status_code}"}
 
     body = response.json()
+    if body["status"] == "BLOCKED":  # the graph's own check
+        return {**record, "completed": False, "stopped_by": "injection_filter"}
     runs = {run["agent_name"]: run for run in body["agent_runs"]}
-    context = body["retrieved_context"]
     agents = {
         name: {
             "latency_ms": round(max(0.0, run["latency_ms"] - session.paused[name] * 1000), 1),
@@ -82,24 +129,21 @@ def run_report(client: Any, report: Report, session: Session, stop_after_rag: bo
             "status": run["status"],
         }
         for name, run in runs.items()
-        if not (stop_after_rag and name == "response")
     }
-    if stop_after_rag:
-        completed = body["severity"] is not None and runs.get("rag", {}).get("status") == "success"
-    else:
-        completed = body["status"] == "COMPLETED"
+    completed = _completed(body, runs, stop_after)
     return {
         **record,
         "completed": completed,
         "severity": body["severity"],
         "category": body["category"],
-        "protocols": [d["doc_id"] for d in (context or {}).get("protocols", [])],
+        "protocols": [d["doc_id"] for d in (body["retrieved_context"] or {}).get("protocols", [])],
         "latency_ms": round(sum(a["latency_ms"] for a in agents.values()), 1),
         "tokens": sum(a["tokens"] for a in agents.values()),
         "live": session.replayed == 0,
         # The app hides this: the search plan failed and the fallback search was used.
         "search_plan_failed": "rag" in runs and runs["rag"]["llm_calls"] == 0,
         "agents": agents,
+        "output": {"incident_data": body["incident_data"], "analysis_result": body["analysis_result"]},
         "error": None if completed else body["error"],
     }
 
@@ -107,9 +151,9 @@ def run_report(client: Any, report: Report, session: Session, stop_after_rag: bo
 # --- Result files ---
 
 
-def report_hash(report: Report) -> str:
-    """Changes when the report text changes, so an old answer is not reused."""
-    return hashlib.sha256(report.report.encode()).hexdigest()[:12]
+def input_hash(item: Item) -> str:
+    """Changes when the submitted text changes, so an old answer is not reused."""
+    return hashlib.sha256(json.dumps(item.payload, sort_keys=True).encode()).hexdigest()[:12]
 
 
 class RunFile:
@@ -137,12 +181,20 @@ class RunFile:
         self.records.append(record)
         self._append(record)
 
-    def answer(self, report: Report) -> dict[str, Any] | None:
-        """The latest usable answer for this exact report text."""
+    def answer(self, item: Item) -> dict[str, Any] | None:
+        """The latest usable answer for this exact text."""
         for record in reversed(self.records):
-            if (record["id"], record["report_hash"]) == (report.id, report_hash(report)) and "discarded" not in record:
+            if (record["id"], record["input_hash"]) == (item.id, input_hash(item)) and "discarded" not in record:
                 return record
         return None
+
+    def reruns(self) -> dict[str, int]:
+        """How many runs were stopped and rerun, by cause."""
+        causes = [record.get("discarded") for record in self.records]
+        return {
+            "stopped_by_quota_and_rerun": causes.count("quota"),
+            "stopped_by_network_error_and_rerun": causes.count("network"),
+        }
 
     def _append(self, row: dict[str, Any]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -154,21 +206,29 @@ class RunFile:
 
 
 def run_all(
-    client: Any, reports: list[Report], run_file: RunFile, session: Session, stop_after_rag: bool = False
+    client: Any, items: list[Any], run_file: RunFile, session: Session, stop_after: str | None = None
 ) -> str | None:
-    """Run every report that has no answer yet. Returns why it stopped early, or ``None``."""
+    """Run every item that has no answer yet. Returns why it stopped early, or ``None``."""
+    requests = {None: 4, "rag": 3, "analysis": 2, "intake": 1, "checks": 0}[stop_after]
     failures = 0
-    for number, report in enumerate(reports, start=1):
-        if run_file.answer(report):
+    for number, item in enumerate(items, start=1):
+        if run_file.answer(item):
             continue
-        if session.allow_live and not session.read_cache and not session.has_room_for_report():
-            return "today's Groq quota is used up"
-        record = run_report(client, report, session, stop_after_rag)
-        run_file.add(record)
+        for attempt in range(1, NETWORK_TRIES + 1):
+            live = requests and session.allow_live and not session.read_cache
+            if live and not session.has_room_for_report(requests, requests * 2_000):
+                return "today's Groq quota is used up"
+            record = run_item(client, item, session, stop_after)
+            run_file.add(record)
+            if record.get("discarded") != "network":
+                break
+            print(f"[{number}/{len(items)}] {item.id} {record['reason']}, try {attempt} of {NETWORK_TRIES}", flush=True)
+            if attempt < NETWORK_TRIES:
+                session.sleep(NETWORK_WAIT)
         if "discarded" in record:
-            return record["discarded"]
+            return record["reason"]
         outcome = "ok" if record["completed"] else record.get("stopped_by") or "FAILED"
-        print(f"[{number}/{len(reports)}] {report.id} {outcome}", flush=True)  # no severity: labels stay unbiased
+        print(f"[{number}/{len(items)}] {item.id} {outcome}", flush=True)  # no severity: labels stay unbiased
         failures = failures + 1 if outcome == "FAILED" else 0
         if failures == MAX_FAILURES_IN_A_ROW:
             return f"{failures} failures in a row. Last error: {record['error']}"
@@ -178,7 +238,7 @@ def run_all(
 # --- Scoring ---
 
 
-def score(reports: list[Report], run_file: RunFile, stop_after_rag: bool = False) -> dict[str, Any]:
+def score(reports: list[Report], run_file: RunFile, stop_after: str | None = None) -> dict[str, Any]:
     """Compare the answers with the labels."""
     pairs = [(report, run_file.answer(report)) for report in reports]
     results = [
@@ -213,14 +273,14 @@ def score(reports: list[Report], run_file: RunFile, stop_after_rag: bool = False
             "rejected_by_validator": sum(a.get("stopped_by") == "validator" for a in answers),
             "rejected_by_injection_filter": sum(a.get("stopped_by") == "injection_filter" for a in answers),
             "search_plan_failed": sum(a.get("search_plan_failed", False) for a in answers),
-            "stopped_by_quota_and_repeated": sum("discarded" in r for r in run_file.records),
+            **run_file.reruns(),
         },
         "rates": {
             name: {"count": r.count, "total": r.total, "value": r.value, "interval": r.interval, "text": str(r)}
             for name, r in rates.items()
         },
     }
-    if not stop_after_rag:  # without the response agent, time and tokens would be too low
+    if not stop_after:  # without the response agent, time and tokens would be too low
         summary["M4 latency_ms"] = {
             "p50": percentile(results, 50),
             "p95": percentile(results, 95),
@@ -281,6 +341,7 @@ def to_markdown(result: dict[str, Any]) -> str:
     lines += [
         "",
         "Failed and rejected reports count as errors in M1 to M3 and are left out of M4 and M5.",
+        "Runs stopped by Groq's quota or a network error were rerun and are not errors.",
         "Waiting for Groq's rate limit is not part of the times.",
         "The reports are self-written, in English, and weighted towards HIGH and CRITICAL. They are not real emergency data.",
         "",
@@ -306,26 +367,77 @@ def save_summary(result: dict[str, Any], folder: Path) -> None:
 # --- Command line ---
 
 
-def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    """Read and check the command line."""
-    parser = argparse.ArgumentParser(description="Measure M1 to M5 on the approved reports.")
+@dataclass
+class Evaluation:
+    """Everything a run needs, connected to the evaluation database."""
+
+    client: Any
+    coordinator: Any
+    session: Session
+    facts: dict[str, Any]
+    results: Path
+
+    def open_file(self, name: str, stop_after: str | None) -> RunFile:
+        """Open the raw file of a run, and check that it belongs to the same app, model and settings."""
+        run_file = RunFile(self.results / f"{name}.raw.jsonl")
+        run_file.start({**self.facts, "stop_after": stop_after})
+        return run_file
+
+
+@contextmanager
+def evaluation(args: argparse.Namespace) -> Iterator[Evaluation]:
+    """Start the real app on the evaluation database. Every evaluation script uses this."""
+    use_eval_environment()
+    from fastapi.testclient import TestClient
+
+    from api.main import app
+    from config import get_settings
+    from graph.workflow import get_workflow
+
+    facts = {**run_facts(get_settings()), "used_cache": args.use_cache}
+    session = Session(
+        usage=UsageLog(CACHE_DIR / "usage.jsonl"),
+        cache_dir=CACHE_DIR / "replies",
+        limits=Limits(requests_per_day=args.requests_per_day),
+        settings={key: facts["settings"][key] for key in ("llm_temperature", "llm_reasoning_effort")}
+        | {"model": facts["model"]},
+        read_cache=args.use_cache,
+        write_cache=args.repeat == 1,
+        allow_live=not args.cache_only,
+    )
+    with TestClient(app, raise_server_exceptions=False) as client:  # "with" runs the app's normal startup
+        yield Evaluation(client, get_workflow().coordinator, session, facts, args.results)
+
+
+def add_common_options(parser: argparse.ArgumentParser) -> None:
+    """Options shared by the evaluation scripts."""
     parser.add_argument("name", help="name of the run, for example: baseline")
-    parser.add_argument("--split", choices=("dev", "test", "all"), default="dev", help="default: dev")
-    parser.add_argument("--limit", type=int, help="only the first N approved reports")
     parser.add_argument("--repeat", type=int, default=1, help="2 or 3 to measure variation; never uses the cache")
     parser.add_argument("--use-cache", action="store_true", help="replay saved replies when the request is unchanged")
     parser.add_argument("--cache-only", action="store_true", help="never call Groq")
-    parser.add_argument("--stop-after", choices=("rag",), help="skip the response agent (M1 to M3 only)")
     parser.add_argument("--requests-per-day", type=int, default=Limits.requests_per_day)
-    parser.add_argument("--reports", type=Path, default=REPORTS_FILE)
     parser.add_argument("--results", type=Path, default=RESULTS_DIR)
-    args = parser.parse_args(argv)
+
+
+def check_common_options(parser: argparse.ArgumentParser, args: argparse.Namespace) -> argparse.Namespace:
+    """Apply the rules for repeats and the cache."""
     args.use_cache = args.use_cache or args.cache_only
     if args.repeat > 1 and args.use_cache:
         parser.error("repeat runs must be live, so they cannot use the cache")
     if args.repeat > 1:
         args.name = f"{args.name}-repeat{args.repeat}"
     return args
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Read and check the command line."""
+    parser = argparse.ArgumentParser(description="Measure M1 to M5 on the approved reports.")
+    add_common_options(parser)
+    parser.add_argument("--split", choices=("dev", "test", "all"), default="dev", help="default: dev")
+    parser.add_argument("--limit", type=int, help="only the first N approved reports")
+    parser.add_argument("--stop-after", choices=("rag",), help="skip the response agent (M1 to M3 only)")
+    parser.add_argument("--reports", type=Path, default=REPORTS_FILE)
+    return check_common_options(parser, parser.parse_args(argv))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -340,41 +452,22 @@ def main(argv: list[str] | None = None) -> int:
         print("No approved reports to run. See eval/README.md.")
         return 1
 
-    use_eval_environment()
-    from fastapi.testclient import TestClient
-
-    from api.main import app
-    from config import get_settings
-    from graph.workflow import get_workflow
-
-    facts = {**run_facts(get_settings()), "stop_after": args.stop_after, "used_cache": args.use_cache}
-    session = Session(
-        usage=UsageLog(CACHE_DIR / "usage.jsonl"),
-        cache_dir=CACHE_DIR / "replies",
-        limits=Limits(requests_per_day=args.requests_per_day),
-        settings={key: facts["settings"][key] for key in ("llm_temperature", "llm_reasoning_effort")}
-        | {"model": facts["model"]},
-        read_cache=args.use_cache,
-        write_cache=args.repeat == 1,
-        allow_live=not args.cache_only,
-    )
-    run_file = RunFile(args.results / f"{args.name}.raw.jsonl")
     try:
-        run_file.start(facts)
+        with evaluation(args) as run:
+            run_file = run.open_file(args.name, args.stop_after)
+            with connected(run.coordinator, run.session, args.stop_after):
+                stopped = run_all(run.client, reports, run_file, run.session, args.stop_after)
     except RunError as exc:
         print(exc)
         return 1
-    with TestClient(app, raise_server_exceptions=False) as client:  # "with" runs the app's normal startup
-        wrap_agents(get_workflow().coordinator, session, args.stop_after == "rag")
-        stopped = run_all(client, reports, run_file, session, args.stop_after == "rag")
 
     result = {
         "name": args.name,
         "date": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         **git_facts(),
         "split": args.split,
-        "facts": facts,
-        **score(reports, run_file, args.stop_after == "rag"),
+        "facts": run_file.facts,
+        **score(reports, run_file, args.stop_after),
     }
     save_summary(result, args.results)
     answered = result["reports"]["answered"]

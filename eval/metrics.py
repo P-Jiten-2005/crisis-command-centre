@@ -1,8 +1,8 @@
 """Metric calculations (PLAN.md, section 3). No files, no network: results in, numbers out.
 
 Failed runs: an error in M1, M2, M3 and M6, never over-triage, and left out of M4 and M5,
-where stopping early would look fast and cheap. A run stopped by Groq's quota is not a
-result at all: the runner repeats it.
+where stopping early would look fast and cheap. A run stopped by Groq's quota or a
+network error is not a result at all: the runner repeats it.
 
 Nothing to measure: the value is ``None`` ("not measurable"), never 0%.
 """
