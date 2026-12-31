@@ -28,7 +28,7 @@ from db.models import Incident
 from eval.common import RESULTS_DIR, git_facts, use_eval_environment
 from eval.metrics import Rate
 from eval.run import RunError, facts_markdown, rate_facts, save_summary
-from eval.stub_server import CALLS_PER_INCIDENT, FINISHED, STUB_DELAY, StubServer, stub_facts
+from eval.stub_server import CALLS_PER_INCIDENT, FINISHED, REPORT, STUB_DELAY, StubServer, stub_facts
 
 LAST_KILL = STUB_DELAY * CALLS_PER_INCIDENT  # about when the first incident could be finished
 
@@ -74,6 +74,17 @@ def remove_incidents(database: Database, ids: list[str]) -> None:
     """Delete a test's own incidents. Otherwise a later version of the app might pick them up during another run."""
     with database.session_scope() as session:
         for incident in session.scalars(select(Incident).where(Incident.id.in_(ids))).all():
+            session.delete(incident)
+
+
+def remove_test_reports(database: Database) -> None:
+    """Delete every incident made from the stub server's test report.
+
+    If the app fails while it answers a submission, the incident can exist although the test never got its ID.
+    """
+    start = REPORT.split("{number}")[0]
+    with database.session_scope() as session:
+        for incident in session.scalars(select(Incident).where(Incident.raw_report.startswith(start))).all():
             session.delete(incident)
 
 

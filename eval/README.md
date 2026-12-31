@@ -139,7 +139,8 @@ python -m eval.run baseline --repeat 2 --limit 10   # variation: always live
 python -m eval.security baseline                    # attacks and genuine reports (M6)
 python -m eval.security baseline --checks-only      # genuine reports only, needs no Groq
 python -m eval.recovery baseline                    # M7: kill test, about 20 minutes, no Groq
-python -m eval.load baseline                        # M8: load test, about 1 minute, no Groq
+python -m eval.load baseline                        # M8, 10 at a time: about 1 minute, no Groq
+python -m eval.load baseline --at-a-time 40         # M8 target measure: 20 minutes if the app is overloaded, no Groq
 docker compose -f eval/docker-compose.yml stop      # when done; keeps the data
 ```
 

@@ -133,7 +133,10 @@ class StubServer:
         self.port = _free_port()
         self.log = tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace")
         self.process: subprocess.Popen[str] | None = None
-        self.client = httpx.Client(base_url=f"http://127.0.0.1:{self.port}", timeout=60)
+        # A new connection for every request. An overloaded server closes connections, and reusing one of those
+        # would look like an error of the app.
+        no_reuse = httpx.Limits(max_keepalive_connections=0)
+        self.client = httpx.Client(base_url=f"http://127.0.0.1:{self.port}", timeout=60, limits=no_reuse)
 
     def __enter__(self) -> "StubServer":
         self.start()
@@ -156,8 +159,12 @@ class StubServer:
                 return
             time.sleep(0.2)
         self.kill()
+        raise RunError("The stub server did not start. Is the evaluation database running?\n" + self.read_log()[-1_500:])
+
+    def read_log(self) -> str:
+        """Everything the server has printed. Call it when the server is idle or stopped."""
         self.log.seek(0)
-        raise RunError("The stub server did not start. Is the evaluation database running?\n" + self.log.read()[-1_500:])
+        return self.log.read()
 
     def kill(self) -> None:
         """Stop the process at once, without giving the app a chance to finish or save anything."""

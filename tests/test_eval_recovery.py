@@ -10,8 +10,8 @@ from agents.intake_agent import IntakeAgent
 from agents.rag_agent import RAGAgent
 from agents.response_agent import ResponseAgent
 from db.models import AgentRun, Incident
-from eval.recovery import KillRun, kill_moments, parse_args, read_outcomes, remove_incidents, score, to_markdown
-from eval.stub_server import CALLS_PER_INCIDENT, StubLLM
+from eval.recovery import KillRun, kill_moments, parse_args, read_outcomes, remove_incidents, remove_test_reports, score, to_markdown
+from eval.stub_server import CALLS_PER_INCIDENT, REPORT, StubLLM
 from graph.workflow import CrisisWorkflow
 from tests.fakes import FakeKnowledgeBase
 
@@ -72,6 +72,14 @@ def test_only_own_incidents_are_removed(database, store):  # noqa: F811
     store("other", "PROCESSING")
     remove_incidents(database, ["mine"])
     assert read_outcomes(database, ["mine", "other"])[0] == {"other": "PROCESSING"}
+
+
+def test_test_reports_without_a_known_id_are_removed_too(client, database, store):  # noqa: F811
+    store("other", "COMPLETED")
+    client.post("/incident", json={"report": REPORT.format(number=7)})
+    remove_test_reports(database)
+    with database.session_scope() as session:
+        assert [incident.id for incident in session.query(Incident)] == ["other"]
 
 
 def kill_run(number, at_kill, at_end, twice=()):
