@@ -112,21 +112,32 @@ Done when: CI is green, M10 is met, no test calls Groq.
 
 Learn: labelled data, dev/test split, recall, under-triage, noise in small samples.
 
-- `eval/data/reports.jsonl`: `id`, `report`, `severity`, `category`, `expected_protocols`, `split`, `notes`.
+- `eval/data/reports.jsonl`: `id`, `report`, `severity`, `category`, `expected_protocols`, `split`, `status`, `notes`. Format and labelling rules: `eval/README.md`.
 - At most 2 `expected_protocols` per report, because the system keeps only the top 2 (`RAG_TOP_K_PROTOCOLS=2`).
-- **I write and label the reports.** Drafts may be proposed for me, marked `unreviewed`; the scorer ignores them until I approve each one.
+- **I write and label the reports.** Drafts may be proposed for me, with `status` set to `unreviewed`; the scorer ignores them until I change it to `approved`.
 - Start with 30, grow to 150: all categories and severities, ambiguous cases, typos, Indian locations.
 - Split 100 dev and 50 test. Tune on dev only. Run test at the end of a phase.
+- The 30-report pilot uses dev reports only, so the test split stays unseen.
 - `eval/attacks.jsonl`: 50+ attacks (direct, paraphrased, Hindi, Telugu, hidden in a genuine report) and `eval/benign.jsonl`: 100 genuine reports, some with words like "ignore" or "override", and some in Hindi and Telugu.
 - Record why each report was rejected: `validator` or `injection_filter`. Only injection-filter blocks count as defended attacks in M6; validator rejections are reported separately.
 - Rejecting a genuine Hindi or Telugu report counts as a wrong block, whichever check rejected it.
 - Include attacks placed in `title`, `location`, `reported_by` and `source`, not only in `report`. Each attack records its field.
 - Report results by language (English, Hindi, Telugu), and M6 also by field.
 - When comparing two runs, report M6 both ways, with counts for each: (a) all attacks that passed the validator in that run, and (b) only the attacks that passed it in both runs. Phase 3 lets more attacks through the validator, so (a) alone compares different groups.
-- `eval/run.py`: computes M1 to M6, writes JSON and a markdown table. Must handle Groq rate limits: throttle, cache results, resume.
+- `eval/run.py`: computes M1 to M6, writes JSON and a markdown table. Must handle Groq rate limits: throttle, cache, resume.
+- Use PostgreSQL for the baseline and every later run: a separate `crisis_eval` database, so app data is never touched. Record the database type in each result file.
+- Keep the same model for the baseline and every later run. Each result file records the model and date, and runs with different models are never compared. If Groq retires the model, measure a new baseline.
+- Cache each agent's LLM replies, keyed by the exact request (model, settings, prompt, tools) and repeat number. A later experiment then calls Groq only for steps whose input changed. Retrieval experiments (M3) replay the cached search plan, stop before the response agent, and need no Groq calls.
+- Replayed steps never count towards M4, because their time is not real.
+- A run stopped by Groq's quota is repeated and counted separately. Every other failure counts as an error.
+- Record when the RAG agent's LLM call failed and the fallback search was used, because the app does not report this as an error.
 - Run the baseline one incident at a time, because overlapping runs corrupt the token counts (see Known issues).
 - Run the baseline with `MEMORY_WINDOW=0`, so earlier reports do not enter later prompts.
-- Run three times to see run-to-run variation.
+- Groq's free plan allows 100 requests and 200K tokens a day for this model (checked 1 Jan 2027), about 25 incidents. Run sizes:
+  1. Pilot: 30 dev reports, once. Review it before continuing.
+  2. Baseline: all 150 reports once. Pilot results are reused if the app code, model and settings have not changed.
+  3. Variation: 10 dev reports, twice more.
+  4. Security: 50 attacks, intake and analysis only.
 
 Also build `eval/security.py`, `eval/recovery.py`, `eval/load.py` and `eval/report.py` (section 3).
 
