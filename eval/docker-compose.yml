@@ -1,0 +1,23 @@
+# PostgreSQL for evaluation runs only. Separate container, port and storage from the app's database.
+#   docker compose -f eval/docker-compose.yml up -d --wait
+name: crisis-eval
+
+services:
+  db:
+    image: postgres:16-alpine # same version as the app
+    environment:
+      POSTGRES_USER: crisis_eval
+      POSTGRES_PASSWORD: crisis_eval # not a secret: only reachable from this computer, holds test data
+      POSTGRES_DB: crisis_eval
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - eval_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crisis_eval -d crisis_eval"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  eval_pgdata:

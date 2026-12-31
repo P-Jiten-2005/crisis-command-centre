@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from langchain_core.messages import AIMessage
 
 from agents.schemas import RetrievedDocument
@@ -97,6 +99,16 @@ class _BoundFakeLLM:
         if isinstance(reply, Exception):
             raise reply
         return reply
+
+
+class RateLimit(Exception):
+    """Looks like Groq's 429 error."""
+
+    status_code = 429
+
+    def __init__(self, retry_after):
+        super().__init__("rate limit")
+        self.response = SimpleNamespace(headers={"retry-after": str(retry_after)})
 
 
 class FakeKnowledgeBase:

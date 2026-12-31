@@ -16,6 +16,7 @@ venv/
 
 # Local data
 chroma_data/
+eval/cache/
 *.db
 *.sqlite3
 

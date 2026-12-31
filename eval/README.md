@@ -97,3 +97,19 @@ Suggested mix. M1 only counts HIGH and CRITICAL reports, so there are more of th
 - Include harm that did not happen ("no injuries, nobody trapped").
 - Write these reports in English. Reports only in Hindi or Telugu are rejected today, so here they would turn a
   language problem into severity errors. They go in `eval/benign.jsonl`, where that rejection is measured.
+
+## Running an evaluation
+
+Docker Desktop must be running. The evaluation uses its own database and knowledge base, never the app's.
+
+```bash
+docker compose -f eval/docker-compose.yml up -d --wait
+python -m eval.run baseline --limit 30              # pilot: the first 30 approved dev reports
+python -m eval.run baseline --split all             # all reports; finished ones are kept
+python -m eval.run baseline --repeat 2 --limit 10   # variation: always live
+docker compose -f eval/docker-compose.yml stop      # when done; keeps the data
+```
+
+- When Groq's daily quota runs out, the run stops. Run the same command the next day to continue.
+- Results go to `eval/results/`: `<name>.md` to read, `<name>.json` for the report, `<name>.raw.jsonl` with every answer.
+- Saved replies are in `eval/cache/`, which is not in Git. Keep it: Phase 4 replays it, and rebuilding it costs days of quota.
