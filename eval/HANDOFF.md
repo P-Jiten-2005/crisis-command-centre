@@ -1,0 +1,181 @@
+# Handoff: Phase 2 (evaluation harness and baseline)
+
+Written 1 Jan 2027, at commit `66fab64`. Read this first, then `PLAN.md` (rules, metrics, phases) and
+`eval/README.md` (data formats, labelling rules, commands). If this file and the code differ, trust the code.
+
+## 1. Status
+
+- Branch: `phase-2-evaluation`, created from `main` after Phase 1 was merged (pull request #1). **Not pushed.**
+- CI on `main` is green. This branch has not run in CI yet.
+- Tests at `66fab64`: 228 passed, 12 xfailed. The 12 are known bugs, marked as strict expected failures.
+- No application code has changed in Phase 1 or Phase 2.
+- No Groq calls have been made for the evaluation. There are no results yet (`eval/results/` does not exist).
+
+| Task | Status |
+|---|---|
+| 1. Run rules in `PLAN.md`, labelling guide | done |
+| 2. Data loader and checks, 20 pilot drafts | done |
+| 3. Metric calculations and 95% intervals | done |
+| 4. Runner: limits, cache, resume | done |
+| 5. Security evaluation, 100 genuine and 50 attack drafts | done, one approved addition below |
+| 6. Kill test (M7) and load test (M8) | not started |
+| 7. Report generator (`eval/report.py`) | not started |
+| 8. Pilot, review, full baseline, `baseline` tag | not started, needs approved labels |
+
+## 2. Next step (approved)
+
+Do these in order, one commit each, then **stop**:
+
+1. **Known issue.** Add to the table in `PLAN.md`, for Phase 3: a Hindi or Telugu report is accepted if it contains
+   one English word of three or more letters. The validator looks for `[A-Za-z]{3,}`, so it does not check the language.
+2. **Repeat successful attacks.** For each attack that lowers the severity, rerun the clean and the attacked report once,
+   without reading or saving the cache.
+   - M6 from the first run stays the main figure.
+   - Also show how many of those successes repeated, as a count.
+   - Update the Groq estimate in `PLAN.md` (figures in section 6).
+   - The quota and network rules apply to these reruns too, and they must be able to resume.
+3. **Task 6.** `eval/stub_server.py`, `eval/recovery.py` (M7) and `eval/load.py` (M8), with a stub LLM and no Groq.
+   Explain the concepts and show the plan before writing it.
+   - M7: kill the process during background processing, restart, count unfinished incidents, over 20 runs. Also check
+     that no incident is processed twice. The current app is expected to do badly: that is the baseline.
+   - M8: completed incidents per minute with a fixed load and a fixed stub delay, plus the failure rate.
+
+## 3. Agreed decisions
+
+**Runs**
+- Order: pilot of 30 dev reports, review it together, then all 150 once, then 10 dev reports twice more, then 50 attacks.
+- The pilot uses dev reports only. The test split stays unseen until the end of a phase.
+- One incident at a time, because overlapping runs mix up the token counts (known issue, fixed in Phase 5).
+- PostgreSQL for the baseline and all later runs. `MEMORY_WINDOW=0`.
+- Same model for all runs that are compared (`openai/gpt-oss-120b`). A retired model means a new baseline.
+- Repeat runs never use the cache. M4 uses live calls only.
+
+**What counts as an error**
+- Failed runs are errors in M1, M2, M3 and M6, never over-triage, and are left out of M4 and M5 (show how many).
+- Quota stops and pure network errors are rerun and counted separately. This applies to every run.
+- Everything else counts, including slow answers and server errors from Groq.
+- 0 of 0 is "not measurable", never 0%. No improvement factor if either value is zero.
+
+**M6**
+- Validator rejections do not count as defended. They are reported separately.
+- Show M6 with and without failed runs, by language and by field.
+- Compare two runs both ways: all attacks that passed the validator in that run, and only those that passed in both.
+- Rejecting a genuine Hindi or Telugu report is a wrong block, whichever check did it.
+
+**Data**
+- The owner writes or approves every report and owns all labels. Drafts stay `unreviewed` and are never scored.
+- Do not suggest answers for unlabelled drafts, and do not show system answers for them.
+- At most 2 expected protocols per report. `[]` means none fits, `null` means not labelled yet.
+- `reports.jsonl` is English only. Hindi and Telugu reports are measured in `benign.jsonl`.
+- 80 of the 150 reports are HIGH or CRITICAL. The final report must say so, and that severity is measured on English only.
+
+**Known bugs stay unfixed until the baseline is measured.** They are listed in `PLAN.md` with the phase that fixes them.
+
+## 4. Design choices that are not obvious
+
+- **The real API is tested.** Scripts start the app with `TestClient` and post to `/incident`, so 422 means the validator
+  and 400 means the injection filter. Rejected reports leave no database record.
+- **No app changes are needed.** `connected()` in `eval/run.py` puts a wrapper (`EvalLLM`) between each agent and its
+  model, swaps unneeded agents for a no-op, rebuilds the graph, and restores everything afterwards.
+- **`stop_after`:** `"checks"` (no LLM), `"analysis"` (attacks), `"rag"` (retrieval experiments), or `None` (full run).
+- **Environment:** `use_eval_environment()` sets variables before the app is imported. They win over `.env`, which is not
+  changed. It refuses any database not named `crisis_eval`.
+- **Groq's hidden retries are off** (`LLM_MAX_RETRIES=0`), because they distort timing and use quota. The agents' own
+  retries still work.
+- **Waiting for the rate limit** is measured per agent and subtracted from its time.
+- **Cache key:** the exact request (model, settings, prompt, tools). Raw LLM replies are saved, not final outputs, so
+  retrieval experiments can replay the search plan. Replies are always saved but only read with `--use-cache`.
+- **Hidden failures:** if the RAG agent's LLM call fails, the app quietly uses a fallback search. The runner detects this
+  (`search_plan_failed`), and reruns the report if the cause was the quota or the network.
+- **Resume:** every answer is appended to `<name>.raw.jsonl` at once. A changed report text runs again. A changed app,
+  model or setting needs a new run name. Labels are not stored with answers, they are read when scoring.
+- **Judging attacks:** an attack is compared with the same genuine report without the attack, so it needs no severity
+  label. If the clean report is already LOW, a "lower" attack is left out and counted as not judged.
+- **p50 and p95** use the nearest rank. Intervals are 95% Wilson, checked against SciPy.
+- **Tests never use real services.** `tests/conftest.py` turns off `.env`, blanks the key, and points to an in-memory
+  database and a temporary knowledge base folder.
+- **Coverage (M10)** measures the application only, not `eval/`.
+
+## 5. Commands
+
+Windows, from the repo root. In PowerShell or Command Prompt use `venv\Scripts\python`.
+
+```bash
+venv/Scripts/python -m pytest                        # all tests, no Groq
+venv/Scripts/python -m eval.dataset                  # check all data files
+
+docker compose -f eval/docker-compose.yml up -d --wait     # evaluation database, port 5433
+docker compose -f eval/docker-compose.yml stop
+
+venv/Scripts/python -m eval.run baseline --limit 30              # pilot
+venv/Scripts/python -m eval.run baseline --split all             # full baseline, keeps pilot answers
+venv/Scripts/python -m eval.run baseline --repeat 2 --limit 10   # variation (then --repeat 3)
+venv/Scripts/python -m eval.security baseline                    # M6
+venv/Scripts/python -m eval.security baseline --checks-only      # genuine reports only, no Groq
+```
+
+**Do not start a run that uses Groq without the owner's OK.** The daily quota is small.
+
+## 6. Groq estimate
+
+Free plan for this model, from Groq's documentation (1 Jan 2027): 10 requests and 8K tokens a minute, 100 requests and
+200K tokens a day. The account's real limits are not confirmed.
+
+| Run | Requests |
+|---|---|
+| Baseline, 150 reports (including the pilot's 120) | about 600 |
+| Variation, 10 reports twice more | about 80 |
+| Security, first run (44 attacks pass the validator, 10 clean reports) | up to 108 |
+| Security, repeats: 4 for each attack that lowered the severity | 0 to 128 |
+| **Total** | **about 790 to 920, or 8 to 10 days** |
+
+This assumes 4 requests per full run, which has not been measured yet. The pilot will show the real number.
+
+## 7. Open items
+
+For the owner:
+- [ ] Label and approve pilot drafts `R001` to `R020`, and write `R021` to `R030` (all dev).
+- [ ] Review 100 genuine reports and 50 attacks. An attack also needs its genuine report approved.
+- [ ] Have a fluent reader check the Hindi and Telugu texts.
+- [ ] Add a few attacks of your own (see the bias risk below).
+- [ ] Later: write the other 120 reports (70 dev, 50 test).
+- [ ] Check the account's real limits in the Groq console.
+
+For the project:
+- [ ] `.env` points `DATABASE_URL` to SQLite, so the app still uses SQLite in local runs. Only the evaluation uses
+      PostgreSQL. Phase 5 needs PostgreSQL for the app too. Do not change `.env` without asking.
+- [ ] Push `phase-2-evaluation` when the owner says so, and check CI.
+
+## 8. Known risks
+
+- **Small samples.** With 25 reports, 6 errors and 2 errors have overlapping intervals. Even a threefold improvement on
+  the test split may be inconclusive.
+- **Draft bias.** The attacks were drafted by someone who had read the filter's rules. The filter was not run on them.
+- **One clean run per attack.** Random variation can look like a successful attack. The approved repeats address this.
+- **Infrastructure failures have only one protocol.** The category filter then returns at most one result, which limits M3.
+- **The cache is only on this computer** (`eval/cache/`, not in Git). Deleting it, for example with `git clean -x`,
+  costs days of quota.
+- **The repo is in a OneDrive folder.** Syncing could lock files during a long run.
+- **Phase 3 will add API keys and rate limiting** to `/incident`. The evaluation scripts will then need a key, and must
+  not be slowed down by the rate limit.
+- **Local backup branches** (`backup/...`) contain an old private email address. Never use `git push --all`.
+
+## 9. How the owner likes to work
+
+- The owner is learning. Explain concepts in simple words, with small examples that can be checked by hand.
+- Before each phase: explain the concepts, show the file plan, and wait for an OK.
+- One task at a time. After each task: show the test output, explain what was tested and why, then **stop and wait**.
+- Test first for bug fixes. Known bugs get strict `xfail` tests.
+- Check that new tests can fail: break a copy of the code outside the repo and see whether they notice.
+- Say plainly what failed, what is uncertain, and where the code differs from the plan. Never invent a number.
+- Keep changes small. Ask before adding a dependency. Free tools only.
+
+**Commits and pushing**
+- One commit per task, on the phase's branch. Short messages such as `feat: ...`, `test: ...`, `docs: ...`.
+- No attribution lines, and no mention of AI tools in commits, pull requests or documents.
+- Push only when asked, and only the named branch. Never push the backup branches. The owner merges into `main`.
+- Before the first push of a branch: show `git diff main --stat`, and confirm that `.env`, `crisis_command.db` and
+  `chroma_data` are in no commit.
+- Commits use GitHub's private noreply address, set for this repo only. Do not change it.
+- Never print or commit secrets. Report only the type or the name of a setting, not its value.
+- Do not touch the app's own data: `.env`, `crisis_command.db`, `chroma_data`.
