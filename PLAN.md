@@ -94,6 +94,7 @@ Improvement factor:
   - `docs/charts/`: before/after charts for M1, M4, M6.
   - `docs/resume_bullets.md`: 3 to 4 bullets built only from measured results, for example "Cut under-triage from X of N to Y of N on a held-out set by <change>".
 - State that the reports are self-written and labelled, not real emergency data.
+- State that the severity mix is weighted towards HIGH and CRITICAL (80 of 150), unlike real life, and that severity is measured on English reports only.
 - Missed targets stay in the report, with the reason.
 
 ## Phase 1: Tests and CI
@@ -127,8 +128,9 @@ Learn: labelled data, dev/test split, recall, under-triage, noise in small sampl
 - `eval/run.py`: computes M1 to M6, writes JSON and a markdown table. Must handle Groq rate limits: throttle, cache, resume.
 - Use PostgreSQL for the baseline and every later run: a separate `crisis_eval` database, so app data is never touched. Record the database type in each result file.
 - Keep the same model for the baseline and every later run. Each result file records the model and date, and runs with different models are never compared. If Groq retires the model, measure a new baseline.
-- Cache each agent's LLM replies, keyed by the exact request (model, settings, prompt, tools) and repeat number. A later experiment then calls Groq only for steps whose input changed. Retrieval experiments (M3) replay the cached search plan, stop before the response agent, and need no Groq calls.
-- Replayed steps never count towards M4, because their time is not real.
+- Cache each agent's LLM replies, keyed by the exact request (model, settings, prompt, tools). A later experiment then calls Groq only for steps whose input changed. Retrieval experiments (M3) replay the cached search plan, stop before the response agent, and need no Groq calls.
+- Repeat runs never use the cache: every call is live, otherwise they would only copy the first run.
+- M4 timing uses live calls only. Replayed steps never count, because their time is not real.
 - A run stopped by Groq's quota is repeated and counted separately. Every other failure counts as an error.
 - Record when the RAG agent's LLM call failed and the fallback search was used, because the app does not report this as an error.
 - Run the baseline one incident at a time, because overlapping runs corrupt the token counts (see Known issues).
