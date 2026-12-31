@@ -25,6 +25,10 @@ def test_database_url_is_in_memory():
     assert engine_is_safe
 
 
+def test_knowledge_base_folder_is_outside_the_project():
+    assert not get_settings().chroma_persist_dir.is_relative_to(PROJECT_ROOT)
+
+
 def test_real_llm_cannot_be_built():
     with pytest.raises(ConfigurationError, match="GROQ_API_KEY"):
         build_llm(get_settings())
