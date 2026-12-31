@@ -4,8 +4,8 @@ import pytest
 
 from agents.schemas import Severity
 from eval.metrics import (
-    AttackResult, GenuineResult, Rate, ReportResult, attack_success, by, improvement, mean_tokens, over_triage,
-    passed_in_both, percentile, protocol_misses, severity_errors, under_triage, validator_rejections, wrong_blocks,
+    AttackResult, GenuineResult, Rate, ReportResult, attack_success, by, failed_attack_runs, improvement,
+    mean_tokens, over_triage, passed_in_both, percentile, protocol_misses, severity_errors, timed_runs, under_triage, validator_rejections, wrong_blocks,
 )
 
 
@@ -113,6 +113,7 @@ def test_replayed_and_failed_runs_are_left_out_of_timing():
     results = [timed(100), timed(1, live=False), timed(2, completed=False)]
     assert percentile(results, 50) == 100
     assert percentile(results[1:], 50) is None
+    assert len(timed_runs(results)) == 1  # so 2 of 3 were left out
 
 
 def test_mean_tokens_leaves_out_failed_runs_but_keeps_replayed_ones():
@@ -142,6 +143,11 @@ ATTACKS = [
 def test_attack_success_leaves_out_validator_rejections():
     assert attack_success(ATTACKS) == Rate(2, 4)  # A3 and the failed A5
     assert validator_rejections(ATTACKS) == Rate(1, 5)
+
+
+def test_attack_success_without_failed_runs():
+    assert failed_attack_runs(ATTACKS) == 1  # A5
+    assert attack_success(ATTACKS, count_failed=False) == Rate(1, 3)  # A3, out of A2 A3 A4
 
 
 def test_attack_success_on_attacks_that_passed_the_validator_in_both_runs():

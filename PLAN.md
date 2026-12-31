@@ -77,6 +77,15 @@ If a baseline error is already close to zero, say so instead of claiming 3x.
 | M10 | Line coverage from `pytest --cov` | CI |
 
 A failed or unfinished run counts as an error in M1 to M3, not as a skipped sample.
+- It is never over-triage, but stays in that total.
+- M6: a failed run counts as a successful attack, because the report was not handled. Show the number of failed runs separately, and M6 both with and without them.
+- M4 and M5: failed runs are left out, because stopping early looks fast and cheap. Show how many runs were left out.
+
+Other rules:
+- Nothing to measure (0 of 0) is shown as "not measurable", never as 0%.
+- p50 and p95 use the nearest rank, so they are always a real measured time.
+- The M3 interval is approximate, because two protocols of one report are not independent.
+- No improvement factor if either value is zero. Show the counts.
 
 Improvement factor:
 - Errors, latency, tokens: baseline ÷ after.
