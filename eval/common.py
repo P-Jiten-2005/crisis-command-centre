@@ -97,5 +97,5 @@ def run_facts(settings: Any) -> dict[str, Any]:
 
 def git_facts() -> dict[str, Any]:
     """The commit, and whether code or data were changed since. Result files do not count."""
-    changed = _git("status", "--porcelain", "--", *APP_CODE, "eval/*.py", "eval/data")
+    changed = _git("status", "--porcelain", "--", *APP_CODE, "eval/*.py", "eval/*.jsonl", "eval/data")
     return {"commit": _git("rev-parse", "--short", "HEAD"), "uncommitted_changes": bool(changed)}

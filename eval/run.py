@@ -31,7 +31,7 @@ from eval.common import CACHE_DIR, RESULTS_DIR, git_facts, run_facts, use_eval_e
 from eval.dataset import REPORTS_FILE, DatasetError, Report, load_approved
 from eval.llm import EvalLLM, Limits, Session, UsageLog
 from eval.metrics import (
-    ReportResult, mean_tokens, nearest_rank, over_triage, percentile, protocol_misses, severity_errors, timed_runs,
+    Rate, ReportResult, mean_tokens, nearest_rank, over_triage, percentile, protocol_misses, severity_errors, timed_runs,
     under_triage,
 )
 
@@ -276,8 +276,7 @@ def score(reports: list[Report], run_file: RunFile, stop_after: str | None = Non
             **run_file.reruns(),
         },
         "rates": {
-            name: {"count": r.count, "total": r.total, "value": r.value, "interval": r.interval, "text": str(r)}
-            for name, r in rates.items()
+            name: rate_facts(r) for name, r in rates.items()
         },
     }
     if not stop_after:  # without the response agent, time and tokens would be too low
@@ -299,27 +298,44 @@ def score(reports: list[Report], run_file: RunFile, stop_after: str | None = Non
     return summary
 
 
+def rate_facts(rate: Rate) -> dict[str, Any]:
+    """A rate as saved in the JSON summary."""
+    return {
+        "count": rate.count, "total": rate.total, "value": rate.value, "interval": rate.interval, "text": str(rate)
+    }
+
+
 def _severity(value: str | None) -> Any:
     from agents.schemas import Severity
 
     return Severity(value) if value else None
 
 
-def to_markdown(result: dict[str, Any]) -> str:
-    """The summary as a readable page."""
-    counts, facts = result["reports"], result["facts"]
+def facts_markdown(result: dict[str, Any], count: str) -> list[str]:
+    """The first lines of every result page."""
+    facts = result["facts"]
     changes = " (with uncommitted changes)" if result["uncommitted_changes"] else ""
-    lines = [
+    return [
         f"# Run: {result['name']}",
         "",
         f"- Date: {result['date']}",
         f"- Commit: `{result['commit']}`{changes}",
         f"- Model: `{facts['model']}`",
-        f"- Reports: {counts['answered']} of {counts['selected']} answered (split: {result['split']})",
+        f"- Sample: {count}",
         f"- Database: {facts['database']}",
         f"- Hardware: {facts['hardware']}",
         f"- Settings: `{json.dumps(facts['settings'])}`",
         "",
+    ]
+
+
+def to_markdown(result: dict[str, Any]) -> str:
+    """The summary as a readable page."""
+    counts = result["reports"]
+    lines = [
+        *facts_markdown(
+            result, f"{counts['answered']} of {counts['selected']} reports answered (split: {result['split']})"
+        ),
         "| Metric | Result |",
         "|---|---|",
         *(f"| {name} | {rate['text']} |" for name, rate in result["rates"].items()),
@@ -357,11 +373,11 @@ def _number(value: float | None) -> str:
     return "not measurable" if value is None else f"{value:,.0f}"
 
 
-def save_summary(result: dict[str, Any], folder: Path) -> None:
+def save_summary(result: dict[str, Any], folder: Path, page: str) -> None:
     """Write the summary as JSON and markdown."""
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{result['name']}.json").write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", "utf-8")
-    (folder / f"{result['name']}.md").write_text(to_markdown(result), "utf-8")
+    (folder / f"{result['name']}.md").write_text(page, "utf-8")
 
 
 # --- Command line ---
@@ -469,7 +485,7 @@ def main(argv: list[str] | None = None) -> int:
         "facts": run_file.facts,
         **score(reports, run_file, args.stop_after),
     }
-    save_summary(result, args.results)
+    save_summary(result, args.results, to_markdown(result))
     answered = result["reports"]["answered"]
     print(f"{answered} of {len(reports)} reports answered. Summary: {args.results / (args.name + '.md')}")
     if stopped:
