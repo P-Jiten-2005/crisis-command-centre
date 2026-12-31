@@ -64,6 +64,7 @@ Each agent run records **latency (ms), LLM calls, input/output/total tokens, the
 
 ### 1. Configure
 ```bash
+cp .env.example .env      # Windows: copy .env.example .env
 # edit .env: set GROQ_API_KEY (https://console.groq.com) and POSTGRES_PASSWORD (and the same password in DATABASE_URL)
 # GROQ_MODEL must be a tool-calling model your key can access:
 #   curl -s https://api.groq.com/openai/v1/models -H "Authorization: Bearer $GROQ_API_KEY"
@@ -86,6 +87,13 @@ docker compose up -d db                                  # or use your own Postg
 python -m knowledge_base.ingest                          # embed seed data into ./chroma_data
 uvicorn api.main:app --reload
 ```
+
+### 3. Run the tests
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+```
+The tests ignore `.env`. They use a blank Groq key and an in-memory database.
 
 ---
 
@@ -186,7 +194,7 @@ crisis-command/
 ```
 
 ## Configuration
-All settings come from environment variables (see `.env`). Secrets are never hardcoded, and `.env` is git- and docker-ignored. Key variables: `GROQ_API_KEY`, `GROQ_MODEL`, `LLM_REASONING_EFFORT`, `DATABASE_URL`, `CHROMA_PERSIST_DIR`, `EMBEDDING_MODEL`, `INJECTION_THRESHOLD`, `MEMORY_WINDOW`, `AUTO_INGEST`.
+All settings come from environment variables (see `.env.example`). Secrets are never hardcoded, and `.env` is git- and docker-ignored. Key variables: `GROQ_API_KEY`, `GROQ_MODEL`, `LLM_REASONING_EFFORT`, `DATABASE_URL`, `CHROMA_PERSIST_DIR`, `EMBEDDING_MODEL`, `INJECTION_THRESHOLD`, `MEMORY_WINDOW`, `AUTO_INGEST`.
 
 ## Performance
 - A typical incident needs **4 LLM calls, about 7k tokens and about 7 s**: intake ≈1.5 s, analysis ≈1.3 s, RAG ≈0.7 s, response ≈3.7 s.
