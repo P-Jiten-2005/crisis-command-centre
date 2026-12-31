@@ -5,6 +5,8 @@ import shutil
 
 import pytest
 from chromadb import EmbeddingFunction
+from chromadb.api.rust import RustBindingsAPI
+from chromadb.errors import InternalError
 
 from agents.safeguards import PromptInjectionDetector
 from knowledge_base.ingest import DATA_DIR, KnowledgeBaseIngestor, ingest_if_empty, main
@@ -37,8 +39,28 @@ class WordCountEmbedding(EmbeddingFunction):
 
 
 @pytest.fixture
-def kb(tmp_path, monkeypatch):
-    """An empty knowledge base in a temporary folder."""
+def index_cache(monkeypatch):
+    """Sets how many search indexes Chroma keeps in memory. Normally this depends on the operating system."""
+    real_start = RustBindingsAPI.start
+
+    def _set(size):
+        def start(api):
+            api.hnsw_cache_size = size
+            real_start(api)
+
+        monkeypatch.setattr(RustBindingsAPI, "start", start)
+
+    return _set
+
+
+@pytest.fixture
+def kb(tmp_path, monkeypatch, index_cache):
+    """An empty knowledge base in a temporary folder.
+
+    The large cache keeps a known bug out of the other tests. At the Windows default it hits about 1 knowledge
+    base in 64, at random. ``test_small_collection_stays_searchable`` covers the bug itself.
+    """
+    index_cache(1_000)
     monkeypatch.setattr(KnowledgeBase, "_load_embedding_function", staticmethod(lambda name: WordCountEmbedding()))
     return KnowledgeBase(tmp_path / "chroma", "fake-model")
 
@@ -129,6 +151,27 @@ def test_seed_data_loads_completely(kb):
     assert ingest_if_empty(kb) == expected
     assert kb.counts() == expected  # smaller if two entries shared an ID
     assert ingest_if_empty(kb) is None  # already filled
+
+
+@pytest.mark.xfail(
+    reason="A small index is only in memory, and is lost when Chroma's cache pushes it out",
+    raises=InternalError,
+)
+def test_small_collection_stays_searchable(tmp_path, kb, index_cache):
+    """Chroma writes an index to disk only after 1,000 records. Until then it is only in the cache.
+
+    The cache has 64 slots. At the Windows default size each slot holds one index, so another collection in the
+    same slot pushes the first one out, and searches fail until the database is reopened. IDs are random, so
+    collections are added until two share a slot.
+    """
+    index_cache(102)  # the default on Windows: 512 open files // 5
+    small = KnowledgeBase(tmp_path / "small", "fake-model")
+    ingest_if_empty(small)
+    for n in range(1_000):  # the chance of never sharing a slot is about 1 in 7 million
+        other = small._client.create_collection(f"other-{n}", embedding_function=None)
+        other.upsert(ids=["A"], embeddings=[[1.0, 0.0]])
+        other.query(query_embeddings=[[1.0, 0.0]], n_results=1)
+        assert small.search_incidents("flood")
 
 
 def test_no_seed_document_looks_like_an_attack():
