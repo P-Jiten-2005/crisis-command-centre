@@ -91,7 +91,7 @@ uvicorn api.main:app --reload
 ### 3. Run the tests
 ```bash
 pip install -r requirements-dev.txt
-python -m pytest
+python -m pytest          # add --cov to see coverage
 ```
 The tests ignore `.env`. They use a blank Groq key and an in-memory database.
 

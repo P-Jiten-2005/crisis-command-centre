@@ -1,0 +1,8 @@
+[run]
+source =
+    agents
+    api
+    db
+    graph
+    knowledge_base
+source_pkgs = config
