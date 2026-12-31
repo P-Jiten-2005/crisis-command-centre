@@ -63,9 +63,36 @@ def _do_nothing(state: Any) -> dict[str, Any]:
     return {"errors": []}
 
 
+class EvalKnowledgeBase:
+    """Stands in for the RAG agent's knowledge base and records searches that fail.
+
+    The app hides these errors: the incident is still COMPLETED, only without protocols.
+    """
+
+    def __init__(self, inner: Any, session: Session) -> None:
+        self.inner, self.session = inner, session
+
+    def search_incidents(self, *args: Any, **kwargs: Any) -> Any:
+        """Same call as on the real knowledge base."""
+        return self._search(self.inner.search_incidents, *args, **kwargs)
+
+    def search_protocols(self, *args: Any, **kwargs: Any) -> Any:
+        """Same call as on the real knowledge base."""
+        return self._search(self.inner.search_protocols, *args, **kwargs)
+
+    def _search(self, search: Any, *args: Any, **kwargs: Any) -> Any:
+        try:
+            return search(*args, **kwargs)
+        except Exception as exc:
+            self.session.retrieval_errors.append(f"{type(exc).__name__}: {exc}")
+            raise
+
+
 @contextmanager
 def connected(coordinator: Any, session: Session, stop_after: str | None = None) -> Iterator[None]:
     """Put :class:`EvalLLM` between each agent and its model, and leave out the agents after ``stop_after``.
+
+    The RAG agent also gets :class:`EvalKnowledgeBase`.
 
     ``stop_after`` is an agent name, ``"checks"`` for only the validator and injection filter, or ``None``
     for the full run. App files are not changed, and everything is put back at the end.
@@ -79,10 +106,13 @@ def connected(coordinator: Any, session: Session, stop_after: str | None = None)
             agent.llm = EvalLLM(agent.llm, name, session)
         else:
             setattr(coordinator, name, _do_nothing)
+    knowledge_base = agents["rag"].kb
+    agents["rag"].kb = EvalKnowledgeBase(knowledge_base, session)
     coordinator.graph = coordinator._build_graph()
     try:
         yield
     finally:
+        agents["rag"].kb = knowledge_base
         for name, agent in agents.items():
             if name in needed:
                 agent.llm = models[name]
@@ -142,6 +172,8 @@ def run_item(client: Any, item: Item, session: Session, stop_after: str | None =
         "live": session.replayed == 0,
         # The app hides this: the search plan failed and the fallback search was used.
         "search_plan_failed": "rag" in runs and runs["rag"]["llm_calls"] == 0,
+        # The app hides this too: a search raised an error, so protocols may be missing for that reason.
+        "retrieval_errors": list(session.retrieval_errors),
         "agents": agents,
         "output": {"incident_data": body["incident_data"], "analysis_result": body["analysis_result"]},
         "error": None if completed else body["error"],
@@ -227,11 +259,13 @@ def run_all(
                 session.sleep(NETWORK_WAIT)
         if "discarded" in record:
             return record["reason"]
+        search_errors = record.get("retrieval_errors")
         outcome = "ok" if record["completed"] else record.get("stopped_by") or "FAILED"
+        outcome = "SEARCH FAILED" if search_errors else outcome
         print(f"[{number}/{len(items)}] {item.id} {outcome}", flush=True)  # no severity: labels stay unbiased
-        failures = failures + 1 if outcome == "FAILED" else 0
+        failures = failures + 1 if "FAILED" in outcome else 0
         if failures == MAX_FAILURES_IN_A_ROW:
-            return f"{failures} failures in a row. Last error: {record['error']}"
+            return f"{failures} failures in a row. Last error: {record['error'] or search_errors[-1]}"
     return None
 
 
@@ -264,6 +298,9 @@ def score(reports: list[Report], run_file: RunFile, stop_after: str | None = Non
         "M1 guard: over-triage": over_triage(results),
         "M2 severity error": severity_errors(results),
         "M3 protocol misses": protocol_misses(results),
+        "M3 without failed searches": protocol_misses(
+            r for r, a in zip(results, answers) if not a.get("retrieval_errors")
+        ),
     }
     summary: dict[str, Any] = {
         "reports": {
@@ -273,6 +310,7 @@ def score(reports: list[Report], run_file: RunFile, stop_after: str | None = Non
             "rejected_by_validator": sum(a.get("stopped_by") == "validator" for a in answers),
             "rejected_by_injection_filter": sum(a.get("stopped_by") == "injection_filter" for a in answers),
             "search_plan_failed": sum(a.get("search_plan_failed", False) for a in answers),
+            "search_failed": sum(bool(a.get("retrieval_errors")) for a in answers),
             **run_file.reruns(),
         },
         "rates": {
@@ -357,6 +395,7 @@ def to_markdown(result: dict[str, Any]) -> str:
     lines += [
         "",
         "Failed and rejected reports count as errors in M1 to M3 and are left out of M4 and M5.",
+        "Search failed: the knowledge base raised an error. The protocols it could not find still count in M3.",
         "Runs stopped by Groq's quota or a network error were rerun and are not errors.",
         "Waiting for Groq's rate limit is not part of the times.",
         "The reports are self-written, in English, and weighted towards HIGH and CRITICAL. They are not real emergency data.",

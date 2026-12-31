@@ -74,6 +74,7 @@ def test_full_run_is_scored_against_the_labels(run, run_file):
         "M1 guard: over-triage": "0 of 3",
         "M2 severity error": "1 of 3",
         "M3 protocol misses": "3 of 3",  # the fake knowledge base only knows PROTO-1
+        "M3 without failed searches": "3 of 3",
     }
     assert summary["M5 tokens"] == {"mean": 440, "runs": 3, "left_out": 0}
     assert summary["M4 latency_ms"]["runs"] == 3
@@ -179,6 +180,56 @@ def test_hidden_search_plan_failure_is_recorded(run, run_file, llm):
     llm.replies["rag"].insert(0, ValueError("model broke"))
     run()
     assert score(THREE, run_file)["reports"]["search_plan_failed"] == 1
+
+
+def break_search(workflow, failures):
+    """The knowledge base raises an error for the first ``failures`` searches, then works again."""
+    kb = workflow.coordinator.rag.kb.inner
+    works = kb._search
+
+    def search(*args):
+        nonlocal failures
+        failures -= 1
+        if failures >= 0:
+            raise RuntimeError("index is missing")
+        return works(*args)
+
+    kb._search = search
+
+
+def test_failed_search_is_not_just_a_missed_protocol(run, run_file, workflow, capsys):  # noqa: F811
+    break_search(workflow, 3)  # R001: both planned searches, then the fallback search
+    assert run() is None
+    record = run_file.answer(THREE[0])
+    assert (record["completed"], record["protocols"]) == (True, [])  # the app reports success
+    assert record["retrieval_errors"] == ["RuntimeError: index is missing"] * 3
+    assert run_file.answer(THREE[1])["retrieval_errors"] == []
+    summary = score(THREE, run_file)
+    assert summary["reports"]["search_failed"] == 1
+    assert summary["rates"]["M3 protocol misses"]["total"] == 3
+    assert summary["rates"]["M3 without failed searches"]["total"] == 2
+    assert "R001 SEARCH FAILED" in capsys.readouterr().out
+
+
+def test_failed_search_is_recorded_even_if_the_fallback_works(run, run_file, workflow):  # noqa: F811
+    break_search(workflow, 2)
+    run()
+    record = run_file.answer(THREE[0])
+    assert (record["protocols"], len(record["retrieval_errors"])) == (["PROTO-1"], 2)
+
+
+def test_stops_when_searches_keep_failing(run, workflow, llm):  # noqa: F811
+    break_search(workflow, 99)
+    reason = run([report(f"R00{n}") for n in range(1, 6)])
+    assert "3 failures in a row" in reason and "index is missing" in reason
+    assert len(llm.calls) == 12  # three reports, not five
+
+
+def test_knowledge_base_is_put_back_after_a_run(workflow, session):  # noqa: F811
+    before = workflow.coordinator.rag.kb
+    with connected(workflow.coordinator, session):
+        assert workflow.coordinator.rag.kb is not before
+    assert workflow.coordinator.rag.kb is before
 
 
 def test_waiting_is_taken_out_of_the_measured_time(run, run_file, session, llm):

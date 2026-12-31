@@ -81,11 +81,13 @@ class Session:
     stop_reason: str | None = None  # set when the report's result must not be used
     stop_kind: str | None = None  # "quota", "setup" or "not_saved"
     no_connection: set[str] = field(default_factory=set)  # agents whose latest request got no connection
+    retrieval_errors: list[str] = field(default_factory=list)  # knowledge base searches that raised an error
 
     def start_report(self) -> None:
         """Forget what happened during the previous report."""
         self.paused.clear()
         self.no_connection.clear()
+        self.retrieval_errors.clear()
         self.replayed, self.stop_reason, self.stop_kind = 0, None, None
 
     def stop(self, kind: str, reason: str) -> None:

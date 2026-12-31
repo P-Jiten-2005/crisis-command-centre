@@ -141,6 +141,8 @@ docker compose -f eval/docker-compose.yml stop      # when done; keeps the data
 
 - Runs that fail only because of a network error are tried up to 3 times, 30 seconds apart. If there is still no
   connection, the run stops. These runs are counted, but not as errors.
+- If a knowledge base search raises an error, the app still reports success without protocols. The runner prints
+  `SEARCH FAILED`, saves the error, and shows M3 with and without those reports. After 3 failures in a row it stops.
 - When Groq's daily quota runs out, the run stops. Run the same command the next day to continue.
 - Results go to `eval/results/`: `<name>.md` to read, `<name>.json` for the report, `<name>.raw.jsonl` with every answer.
 - Saved replies are in `eval/cache/`, which is not in Git. Keep it: Phase 4 replays it, and rebuilding it costs days of quota.
