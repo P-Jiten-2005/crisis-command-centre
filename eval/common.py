@@ -15,7 +15,8 @@ RESULTS_DIR = EVAL_DIR / "results"
 CACHE_DIR = EVAL_DIR / "cache"
 
 EVAL_DATABASE = "crisis_eval"
-EVAL_DATABASE_URL = f"postgresql+psycopg2://{EVAL_DATABASE}:{EVAL_DATABASE}@localhost:5433/{EVAL_DATABASE}"
+# Not "localhost": Windows tries IPv6 first, which adds about 2 seconds to every new connection.
+EVAL_DATABASE_URL = f"postgresql+psycopg2://{EVAL_DATABASE}:{EVAL_DATABASE}@127.0.0.1:5433/{EVAL_DATABASE}"
 APP_CODE = ("agents", "api", "db", "graph", "knowledge_base", "config.py")
 
 

@@ -439,6 +439,25 @@ class Evaluation:
         return run_file
 
 
+def check_search(knowledge_base: Any) -> None:
+    """Search both collections before a run, and refuse to start if a search fails or finds nothing.
+
+    Two rounds, because of a known bug: opening one collection's index can push the other one out of Chroma's
+    cache. The first search of each still works, only the next one fails.
+    """
+    for _ in range(2):
+        for name, search in (
+            ("past incidents", knowledge_base.search_incidents),
+            ("protocols", knowledge_base.search_protocols),
+        ):
+            try:
+                problem = None if search("flood") else "it found nothing"
+            except Exception as exc:
+                problem = f"{type(exc).__name__}: {exc}"
+            if problem:
+                raise RunError(f"The run did not start, because searching the {name} failed: {problem}")
+
+
 @contextmanager
 def evaluation(args: argparse.Namespace) -> Iterator[Evaluation]:
     """Start the real app on the evaluation database. Every evaluation script uses this."""
@@ -461,6 +480,7 @@ def evaluation(args: argparse.Namespace) -> Iterator[Evaluation]:
         allow_live=not args.cache_only,
     )
     with TestClient(app, raise_server_exceptions=False) as client:  # "with" runs the app's normal startup
+        check_search(get_workflow().knowledge_base)
         yield Evaluation(client, get_workflow().coordinator, session, facts, args.results)
 
 

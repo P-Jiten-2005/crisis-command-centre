@@ -8,8 +8,8 @@ import pytest
 from eval.common import check_eval_database
 from eval.dataset import Report
 from eval.llm import Limits, Session, UsageLog
-from eval.run import RunError, RunFile, connected, parse_args, run_all, score, to_markdown
-from tests.fakes import ANALYSIS, INTAKE, RESPONSE, FakeLLM, RateLimit, call, rag_reply
+from eval.run import RunError, RunFile, check_search, connected, parse_args, run_all, score, to_markdown
+from tests.fakes import ANALYSIS, INTAKE, RESPONSE, FakeKnowledgeBase, FakeLLM, RateLimit, call, rag_reply
 
 # Reuse the API tests' setup: client -> real app -> real agents -> fake model.
 from tests.test_api import client, database, workflow  # noqa: F401
@@ -230,6 +230,32 @@ def test_knowledge_base_is_put_back_after_a_run(workflow, session):  # noqa: F81
     with connected(workflow.coordinator, session):
         assert workflow.coordinator.rag.kb is not before
     assert workflow.coordinator.rag.kb is before
+
+
+class LosesIndex(FakeKnowledgeBase):
+    """Like the Chroma bug: searching one collection pushes the other one's index out."""
+
+    def _search(self, kind, *args):
+        if kind == "incident" and any(search[0] == "protocol" for search in self.searches):
+            raise RuntimeError("Nothing found on disk")
+        return super()._search(kind, *args)
+
+
+def test_search_check_passes_on_a_working_knowledge_base():
+    check_search(FakeKnowledgeBase())
+
+
+@pytest.mark.parametrize(
+    ("broken", "message"),
+    [
+        (FakeKnowledgeBase(error=RuntimeError("no index")), "past incidents.*no index"),
+        (FakeKnowledgeBase(empty=True), "past incidents.*found nothing"),
+        (LosesIndex(), "Nothing found on disk"),  # the first search of each collection still works
+    ],
+)
+def test_run_does_not_start_if_a_search_fails(broken, message):
+    with pytest.raises(RunError, match=message):
+        check_search(broken)
 
 
 def test_waiting_is_taken_out_of_the_measured_time(run, run_file, session, llm):

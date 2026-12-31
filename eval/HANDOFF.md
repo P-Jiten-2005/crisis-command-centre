@@ -7,9 +7,9 @@ Written 1 Jan 2027, updated after the attack repeats were added. Read this first
 
 - Branch: `phase-2-evaluation`, created from `main` after Phase 1 was merged (pull request #1). **Not pushed.**
 - CI on `main` is green. This branch has not run in CI yet.
-- Tests: 243 passed, 13 xfailed. The 13 are known bugs, marked as strict expected failures.
+- Tests: 263 passed, 13 xfailed. The 13 are known bugs, marked as strict expected failures.
 - No application code has changed in Phase 1 or Phase 2.
-- No Groq calls have been made for the evaluation. There are no results yet (`eval/results/` does not exist).
+- No Groq calls have been made for the evaluation. Only M7 and M8 are measured so far, with a stub model.
 
 | Task | Status |
 |---|---|
@@ -18,22 +18,18 @@ Written 1 Jan 2027, updated after the attack repeats were added. Read this first
 | 3. Metric calculations and 95% intervals | done |
 | 4. Runner: limits, cache, resume | done |
 | 5. Security evaluation, 100 genuine and 50 attack drafts, repeats of successful attacks | done |
-| 6. Kill test (M7) and load test (M8) | plan shown, waiting for the owner's OK |
+| 6. Kill test (M7) and load test (M8) | done, baselines in `eval/results/` |
 | 7. Report generator (`eval/report.py`) | not started |
 | 8. Pilot, review, full baseline, `baseline` tag | not started, needs approved labels |
 
 ## 2. Next step
 
-1. **Chroma bug: the owner decides.** On Windows, about 1 knowledge base in 64 loses a search index until the app
+1. **Chroma bug: fix after the baseline (decided).** On Windows, about 1 knowledge base in 64 loses a search index until the app
    restarts (see Known issues in `PLAN.md`). The cause is in how the app sets up Chroma. A one-line fix was tested on a
    copy: set `hnsw:batch_size` and `hnsw:sync_threshold` to 2 in `KnowledgeBase._get_collection`, so indexes are written
-   to disk. It only affects new collections. Do not change it without an OK. The test
+   to disk. It only affects new collections. The test
    `test_small_collection_stays_searchable` starts passing with the fix, and then needs fewer than 1,000 rounds.
-2. **Task 6.** `eval/stub_server.py`, `eval/recovery.py` (M7) and `eval/load.py` (M8), with a stub LLM and no Groq.
-   Explain the concepts and show the plan before writing it.
-   - M7: kill the process during background processing, restart, count unfinished incidents, over 20 runs. Also check
-     that no incident is processed twice. The current app is expected to do badly: that is the baseline.
-   - M8: completed incidents per minute with a fixed load and a fixed stub delay, plus the failure rate.
+2. **Task 7:** `eval/report.py`. Explain the concepts and show the plan before writing it.
 
 ## 3. Agreed decisions
 
@@ -84,6 +80,11 @@ Written 1 Jan 2027, updated after the attack repeats were added. Read this first
   (`search_plan_failed`), and reruns the report if the cause was the quota or the network.
 - **Failed searches:** the app also hides errors from the knowledge base and reports success without protocols. The
   runner records them (`retrieval_errors`), shows M3 with and without them, and stops after 3 failures in a row.
+- **Search check:** `check_search()` runs before every evaluation and searches both collections twice. Once is not
+  enough: with the Chroma bug, the first search of each still works.
+- **Kill and load tests** run the real app as a separate process (`eval/stub_server.py`), one server at a time. They
+  delete their own incidents, so a future startup job cannot pick them up in a later run.
+- **The evaluation database address is `127.0.0.1`,** because `localhost` adds 2 seconds per connection on Windows.
 - **Repeated attacks** go to their own file, `<name>-attacks-again.raw.jsonl`, so M6 cannot change. Each attack gets its
   own clean run. `--repeat 2` and `--cache-only` runs do not repeat attacks.
 - **Resume:** every answer is appended to `<name>.raw.jsonl` at once. A changed report text runs again. A changed app,

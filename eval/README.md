@@ -138,9 +138,14 @@ python -m eval.run baseline --split all             # all reports; finished ones
 python -m eval.run baseline --repeat 2 --limit 10   # variation: always live
 python -m eval.security baseline                    # attacks and genuine reports (M6)
 python -m eval.security baseline --checks-only      # genuine reports only, needs no Groq
+python -m eval.recovery baseline                    # M7: kill test, about 20 minutes, no Groq
+python -m eval.load baseline                        # M8: load test, about 1 minute, no Groq
 docker compose -f eval/docker-compose.yml stop      # when done; keeps the data
 ```
 
+- Before every run, both knowledge base collections are searched twice. If a search fails, the run does not start.
+- The kill test and the load test start the real app as a separate process with a stub model (`eval/stub_server.py`).
+  They delete only the incidents they created. Run the load test alone: other work on the computer slows it down.
 - Runs that fail only because of a network error are tried up to 3 times, 30 seconds apart. If there is still no
   connection, the run stops. These runs are counted, but not as errors.
 - If a knowledge base search raises an error, the app still reports success without protocols. The runner prints
