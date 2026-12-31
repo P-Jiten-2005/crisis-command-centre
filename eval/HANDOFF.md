@@ -7,7 +7,7 @@ Written 1 Jan 2027, updated after the attack repeats were added. Read this first
 
 - Branch: `phase-2-evaluation`, created from `main` after Phase 1 was merged (pull request #1). **Not pushed.**
 - CI on `main` is green. This branch has not run in CI yet.
-- Tests: 263 passed, 13 xfailed. The 13 are known bugs, marked as strict expected failures.
+- Tests: 268 passed, 13 xfailed. The 13 are known bugs, marked as strict expected failures.
 - No application code has changed in Phase 1 or Phase 2.
 - No Groq calls have been made for the evaluation. Only M7 and M8 are measured so far, with a stub model.
 
@@ -29,7 +29,7 @@ Written 1 Jan 2027, updated after the attack repeats were added. Read this first
    copy: set `hnsw:batch_size` and `hnsw:sync_threshold` to 2 in `KnowledgeBase._get_collection`, so indexes are written
    to disk. It only affects new collections. The test
    `test_small_collection_stays_searchable` starts passing with the fix, and then needs fewer than 1,000 rounds.
-2. **Task 7:** `eval/report.py`. Explain the concepts and show the plan before writing it.
+2. **Task 7:** `eval/report.py`. The plan was shown and waits for the owner's OK.
 
 ## 3. Agreed decisions
 
@@ -84,6 +84,8 @@ Written 1 Jan 2027, updated after the attack repeats were added. Read this first
   enough: with the Chroma bug, the first search of each still works.
 - **Kill and load tests** run the real app as a separate process (`eval/stub_server.py`), one server at a time. They
   delete their own incidents, so a future startup job cannot pick them up in a later run.
+- **Load test client:** opens a new connection per request, because an overloaded server closes connections and reusing
+  one would look like an app error. An incident counts as failed once a status lookup fails, even if it finishes later.
 - **The evaluation database address is `127.0.0.1`,** because `localhost` adds 2 seconds per connection on Windows.
 - **Repeated attacks** go to their own file, `<name>-attacks-again.raw.jsonl`, so M6 cannot change. Each attack gets its
   own clean run. `--repeat 2` and `--cache-only` runs do not repeat attacks.

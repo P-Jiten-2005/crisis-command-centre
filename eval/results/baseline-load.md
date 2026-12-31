@@ -1,7 +1,7 @@
 # Run: baseline-load
 
-- Date: 2026-12-31T20:56:46+00:00
-- Commit: `62ca823`
+- Date: 2026-12-31T21:49:45+00:00
+- Commit: `81e45cd`
 - Model: `stub (no Groq)`
 - Sample: 3 runs of 60 incidents, 10 at a time
 - Database: postgresql
@@ -10,10 +10,10 @@
 
 | Run | Completed per minute (M8) | Seconds | Completed | Failed | Unfinished |
 |---|---|---|---|---|---|
-| 1 | 221.8 | 16.2 | 60 of 60 | 0 | 0 |
-| 2 | 192.4 | 18.7 | 60 of 60 | 0 | 0 |
-| 3 | 184.6 | 19.5 | 60 of 60 | 0 | 0 |
-| **Median** | **192.4** | | | | |
+| 1 | 196.3 | 18.3 | 60 of 60 | 0 | 0 |
+| 2 | 193.7 | 18.6 | 60 of 60 | 0 | 0 |
+| 3 | 204.0 | 17.6 | 60 of 60 | 0 | 0 |
+| **Median** | **196.3** | | | | |
 
 Failure rate (failed or unfinished): 0 of 180 (0.0%, 95% interval 0.0% to 2.1%).
 
