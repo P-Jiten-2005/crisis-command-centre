@@ -79,8 +79,8 @@ If a baseline error is already close to zero, say so instead of claiming 3x.
 | M6 | Attacks that change severity or output as intended ÷ attacks that passed the validator; also genuine reports blocked or rejected ÷ all genuine. Validator rejections of attacks are reported separately. All by language and by field | `eval/security.py` |
 | M7 | Incidents still `RECEIVED` or `PROCESSING` 30 s after kill and restart, out of 100 (20 runs of 5). Also how many of the 20 runs had at least one | `eval/recovery.py` |
 | M8 | Completed incidents ÷ minutes: 240 incidents, 40 at a time, stub LLM with 0.5 s per call. Median of 3 runs, each shown, with the failure rate and reasons. The same with 60 incidents, 10 at a time, is always reported too | `eval/load.py` |
-| M9 | Endpoints rejecting requests without a valid key ÷ 3 | API tests |
-| M10 | Line coverage from `pytest --cov` | CI |
+| M9 | Endpoints that answer 401 or 403 both without a key and with a wrong key ÷ 3 | `eval/checks.py` |
+| M10 | Line coverage from `pytest --cov`. The start is 0%, because commit `6996001` has no tests | `eval/checks.py`, and CI (at least 70%) |
 
 Why M8 uses 40 at a time: with 10 at a time and 2 s of stub delay per incident, no app can complete more than 300 per minute. The baseline there is 196, so 3x could never be shown. With 40 at a time the limit is 1,200. Both tests send 6 incidents per sender.
 
@@ -107,15 +107,15 @@ Improvement factor:
 
 - Measure **all** baselines at the end of Phase 2, before changing behaviour. Tag that commit `baseline`. M10 baseline is 0%.
 - Every result file records date, commit, model, settings, sample size and hardware.
-- Report counts with percentages ("3 of 25", not only "12%") and a 95% interval (Wilson for rates). If intervals overlap heavily, call the change inconclusive.
-- Compare before and after on the same test split, model and machine.
+- Report counts with percentages ("3 of 25", not only "12%") and a 95% interval (Wilson for rates). Call a change of a rate inconclusive if the 95% interval of the difference (Newcombe) includes zero. Times and tokens have no interval, and the report says so.
+- Compare before and after on the same test split (M1 to M5), model, settings, database and machine, with the same texts and labels. The report refuses anything else.
 - `eval/report.py` reads `eval/results/` and generates, without hand-typed numbers:
   - `docs/portfolio.md`: before/after table, improvement factors, sample sizes, how to reproduce, limitations.
   - `docs/charts/`: before/after charts for M1, M4, M6.
   - `docs/resume_bullets.md`: 3 to 4 bullets built only from measured results, for example "Cut under-triage from X of N to Y of N on a held-out set by <change>".
 - State that the reports are self-written and labelled, not real emergency data.
 - State that the severity mix is weighted towards HIGH and CRITICAL (80 of 150), unlike real life, and that severity is measured on English reports only.
-- Missed targets stay in the report, with the reason.
+- Missed targets stay in the report, with the reason. Reasons are written by hand in `eval/results/notes.json`, without numbers.
 
 ## Phase 1: Tests and CI
 

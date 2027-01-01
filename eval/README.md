@@ -141,6 +141,9 @@ python -m eval.security baseline --checks-only      # genuine reports only, need
 python -m eval.recovery baseline                    # M7: kill test, about 20 minutes, no Groq
 python -m eval.load baseline                        # M8, 10 at a time: about 1 minute, no Groq
 python -m eval.load baseline --at-a-time 40         # M8 target measure: 20 minutes if the app is overloaded, no Groq
+python -m eval.checks baseline                      # M9 and M10: runs all tests, under 1 minute, no Groq, no Docker
+python -m eval.report                               # all metrics in one table: eval/results/baseline.md
+python -m eval.report --after final                 # before and after: docs/portfolio.md, charts, resume bullets
 docker compose -f eval/docker-compose.yml stop      # when done; keeps the data
 ```
 
@@ -152,5 +155,11 @@ docker compose -f eval/docker-compose.yml stop      # when done; keeps the data
 - If a knowledge base search raises an error, the app still reports success without protocols. The runner prints
   `SEARCH FAILED`, saves the error, and shows M3 with and without those reports. After 3 failures in a row it stops.
 - When Groq's daily quota runs out, the run stops. Run the same command the next day to continue.
-- Results go to `eval/results/`: `<name>.md` to read, `<name>.json` for the report, `<name>.raw.jsonl` with every answer.
+- Results go to `eval/results/`: a page to read (`.md`), the numbers for the report (`.json`), and every answer
+  (`.raw.jsonl`). The names are `<name>-reports`, `-security`, `-recovery`, `-load`, `-load-40` and `-checks`.
+  `<name>.md` is the table with all metrics, made by `eval/report.py`.
+- The report refuses to compare runs with a different model, settings, database, computer, texts or labels. For M6, run
+  the later security evaluation with `--compare-with baseline`.
+- If a target is missed, write the reason in `eval/results/notes.json`. It may not contain numbers:
+  `{"M5": {"reason": "..."}, "M1": {"change": "adding examples to the prompt"}}`. `change` completes a resume bullet.
 - Saved replies are in `eval/cache/`, which is not in Git. Keep it: Phase 4 replays it, and rebuilding it costs days of quota.

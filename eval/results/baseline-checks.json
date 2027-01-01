@@ -1,0 +1,43 @@
+{
+  "name": "baseline-checks",
+  "date": "2027-01-01T05:12:46+00:00",
+  "commit": "5b89417",
+  "uncommitted_changes": false,
+  "facts": {
+    "model": "none (fake model in the tests)",
+    "settings": {},
+    "database": "sqlite",
+    "app_code": "ca4be16aa9d3",
+    "hardware": "Windows 11, Intel64 Family 6 Model 158 Stepping 10, GenuineIntel, 12 CPU threads"
+  },
+  "M9 endpoints": {
+    "POST /incident": false,
+    "GET /incidents": false,
+    "GET /incidents/{id}": false
+  },
+  "M9 protected endpoints": {
+    "count": 0,
+    "total": 3,
+    "value": 0.0,
+    "interval": [
+      0.0,
+      0.5615060804490177
+    ],
+    "text": "0 of 3 (0.0%, 95% interval 0.0% to 56.2%)"
+  },
+  "M10 coverage": {
+    "count": 1212,
+    "total": 1303,
+    "value": 0.9301611665387567,
+    "interval": [
+      0.9150200688814777,
+      0.9427732551143301
+    ],
+    "text": "1212 of 1303 (93.0%, 95% interval 91.5% to 94.3%)"
+  },
+  "start": {
+    "commit": "6996001",
+    "test_files": 0,
+    "coverage": 0.0
+  }
+}

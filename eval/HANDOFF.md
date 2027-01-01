@@ -1,15 +1,16 @@
 # Handoff: Phase 2 (evaluation harness and baseline)
 
-Written 1 Jan 2027, updated after the attack repeats were added. Read this first, then `PLAN.md` (rules, metrics, phases) and
+Written 1 Jan 2027, updated after the report generator was added. Read this first, then `PLAN.md` (rules, metrics, phases) and
 `eval/README.md` (data formats, labelling rules, commands). If this file and the code differ, trust the code.
 
 ## 1. Status
 
 - Branch: `phase-2-evaluation`, created from `main` after Phase 1 was merged (pull request #1). **Not pushed.**
 - CI on `main` is green. This branch has not run in CI yet.
-- Tests: 268 passed, 13 xfailed. The 13 are known bugs, marked as strict expected failures.
+- Tests: 328 passed, 13 xfailed. The 13 are known bugs, marked as strict expected failures.
 - No application code has changed in Phase 1 or Phase 2.
-- No Groq calls have been made for the evaluation. Only M7 and M8 are measured so far, with a stub model.
+- No Groq calls have been made for the evaluation. M7 to M10 are measured. M1 to M6 need Groq.
+- M8 target (decided): at least 590 per minute at 40 at a time, with under 1% not completed. No factor for this test.
 
 | Task | Status |
 |---|---|
@@ -19,17 +20,18 @@ Written 1 Jan 2027, updated after the attack repeats were added. Read this first
 | 4. Runner: limits, cache, resume | done |
 | 5. Security evaluation, 100 genuine and 50 attack drafts, repeats of successful attacks | done |
 | 6. Kill test (M7) and load test (M8) | done, baselines in `eval/results/` |
-| 7. Report generator (`eval/report.py`) | not started |
+| 7. Report generator (`eval/report.py`, `eval/charts.py`) and M9/M10 (`eval/checks.py`) | done, `eval/results/baseline.md` shows 4 of 10 metrics |
 | 8. Pilot, review, full baseline, `baseline` tag | not started, needs approved labels |
 
 ## 2. Next step
 
-1. **Chroma bug: fix after the baseline (decided).** On Windows, about 1 knowledge base in 64 loses a search index until the app
+1. **Task 8:** waits for the owner (section 7). Then the pilot, its review, and the rest of the baseline.
+   After every run: `python -m eval.report`. When all 10 metrics are measured, review them together and tag `baseline`.
+2. **Chroma bug: fix after the baseline (decided).** On Windows, about 1 knowledge base in 64 loses a search index until the app
    restarts (see Known issues in `PLAN.md`). The cause is in how the app sets up Chroma. A one-line fix was tested on a
    copy: set `hnsw:batch_size` and `hnsw:sync_threshold` to 2 in `KnowledgeBase._get_collection`, so indexes are written
    to disk. It only affects new collections. The test
    `test_small_collection_stays_searchable` starts passing with the fix, and then needs fewer than 1,000 rounds.
-2. **Task 7:** `eval/report.py`. The plan was shown and waits for the owner's OK.
 
 ## 3. Agreed decisions
 
@@ -93,6 +95,13 @@ Written 1 Jan 2027, updated after the attack repeats were added. Read this first
   model or setting needs a new run name. Labels are not stored with answers, they are read when scoring.
 - **Judging attacks:** an attack is compared with the same genuine report without the attack, so it needs no severity
   label. If the clean report is already LOW, a "lower" attack is left out and counted as not judged.
+- **Report:** it only reads saved results. `<name>-reports.json` holds dev and test separately, and before/after uses test
+  only. Each result has a fingerprint of its texts and labels (`data`), so a changed label blocks a comparison until the
+  earlier run is scored again. That needs no Groq: run the same command, and finished answers are kept.
+- **Inconclusive** means the Newcombe interval of the difference includes zero. M8 compares all runs instead.
+- **M6 before and after** is judged on the attacks that passed the validator in both runs. The other count is only shown.
+- **M9** needs 401 or 403 for a missing and a wrong key. The wrong key is sent as `X-API-Key` and as a bearer token. Phase 3
+  must add its header to `eval/checks.py` if it uses another one.
 - **p50 and p95** use the nearest rank. Intervals are 95% Wilson, checked against SciPy.
 - **Tests never use real services.** `tests/conftest.py` turns off `.env`, blanks the key, and points to an in-memory
   database and a temporary knowledge base folder.
@@ -114,6 +123,8 @@ venv/Scripts/python -m eval.run baseline --split all             # full baseline
 venv/Scripts/python -m eval.run baseline --repeat 2 --limit 10   # variation (then --repeat 3)
 venv/Scripts/python -m eval.security baseline                    # M6
 venv/Scripts/python -m eval.security baseline --checks-only      # genuine reports only, no Groq
+venv/Scripts/python -m eval.checks baseline                      # M9 and M10, no Groq
+venv/Scripts/python -m eval.report                               # baseline.md, then --after <name> to compare
 ```
 
 **Do not start a run that uses Groq without the owner's OK.** The daily quota is small.
@@ -146,6 +157,9 @@ For the owner:
 For the project:
 - [ ] `.env` points `DATABASE_URL` to SQLite, so the app still uses SQLite in local runs. Only the evaluation uses
       PostgreSQL. Phase 5 needs PostgreSQL for the app too. Do not change `.env` without asking.
+- [ ] Decide before Phase 4: the report refuses runs with different settings. Some Phase 4 experiments change a setting on
+      purpose (embedding model, number of results). Then those settings must be allowed and listed in the report.
+- [ ] The variation runs (10 dev reports, twice more) are saved, but no page summarises them yet.
 - [ ] Push `phase-2-evaluation` when the owner says so, and check CI.
 
 ## 8. Known risks
