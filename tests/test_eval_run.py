@@ -9,7 +9,10 @@ from agents.schemas import Severity
 from eval.common import check_eval_database
 from eval.dataset import Report
 from eval.llm import Limits, Session, UsageLog
-from eval.run import RunError, RunFile, build_result, check_search, connected, data_hash, parse_args, run_all, score, to_markdown
+from eval.report import main as report_main
+from eval.run import (
+    RunError, RunFile, build_result, check_search, connected, data_hash, parse_args, run_all, save_summary, score, to_markdown,
+)
 from tests.fakes import ANALYSIS, INTAKE, RESPONSE, FakeKnowledgeBase, FakeLLM, RateLimit, call, rag_reply
 
 # Reuse the API tests' setup: client -> real app -> real agents -> fake model.
@@ -319,6 +322,17 @@ def test_result_shows_dev_and_test_reports_separately(run, run_file, llm):
     assert reruns == {"dev": 1, "test": 0}
     assert result["name"] == "x-reports"  # "x.md" is written by eval/report.py
     assert "## Test reports" in to_markdown(json.loads(json.dumps(result)))
+
+
+def test_the_report_can_read_a_real_result(run, run_file, tmp_path):
+    reports = [*THREE[:2], THREE[2].model_copy(update={"split": "test"})]
+    run(reports)
+    result = build_result(parse_args(["x", "--split", "all"]), reports, run_file)
+    for name in ("x", "y"):
+        save_summary({**result, "name": f"{name}-reports"}, tmp_path, "")
+    assert report_main(["--before", "x", "--after", "y", "--results", str(tmp_path), "--docs", str(tmp_path)]) == 0
+    assert "| M1 under-triage | 1 of 3 (33.3%" in (tmp_path / "x.md").read_text("utf-8")
+    assert "| M1 under-triage | 1 of 1 (100.0%" in (tmp_path / "portfolio.md").read_text("utf-8")
 
 
 def test_a_split_that_was_not_run_is_absent(run, run_file):

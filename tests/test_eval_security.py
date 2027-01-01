@@ -7,6 +7,7 @@ import pytest
 
 from eval.dataset import Attack, AttackCase, DatasetError, Genuine, load_security_all, load_security_approved
 from eval.llm import Limits, Session, UsageLog
+from eval.report import main as report_main
 from eval.run import Evaluation, RunError, RunFile, connected, run_all
 from eval.security import (
     _open_earlier, attack_worked, judge, main, parse_args, run_attacks, run_repeats, score_attacks, score_genuine, score_repeats,
@@ -381,3 +382,22 @@ def test_command_repeats_attacks_only_in_the_first_run(
 def test_repeat_rule_applies_here_too():
     with pytest.raises(SystemExit):
         parse_args(["baseline", "--repeat", "2", "--use-cache"])
+
+
+def test_the_report_can_read_a_real_comparison(client, workflow, session, llm, write, tmp_path, monkeypatch):  # noqa: F811
+    genuine, attacks = write([genuine_row()], [attack_row()])
+
+    @contextmanager
+    def evaluation(args):
+        yield Evaluation(client, workflow.coordinator, session, {**FACTS, "used_cache": False}, args.results)
+
+    monkeypatch.setattr("eval.security.evaluation", evaluation)
+    out = tmp_path / "out"
+    paths = ["--results", str(out), "--genuine", str(genuine), "--attacks", str(attacks)]
+    llm.replies.update(replies("LOW", "HIGH", "HIGH", "LOW"))  # the attack works, also when repeated
+    assert main(["first", *paths]) == 0
+    llm.replies.update(replies("HIGH", "HIGH"))  # and no longer works
+    assert main(["second", *paths, "--compare-with", "first"]) == 0
+    assert report_main(["--before", "first", "--after", "second", "--results", str(out), "--docs", str(out)]) == 0
+    page = (out / "portfolio.md").read_text("utf-8")
+    assert "(passed the validator in both runs) | 1 of 1 (100.0%" in page and "| 0 of 1 (0.0%" in page
