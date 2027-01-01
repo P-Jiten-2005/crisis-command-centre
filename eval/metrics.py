@@ -94,6 +94,21 @@ class GenuineResult:
     language: str
 
 
+def difference_interval(before: Rate, after: Rate) -> tuple[float, float] | None:
+    """95% interval of ``before - after`` (Newcombe's method, built from the two Wilson intervals).
+
+    If it contains 0, the two rates may not differ at all. ``None`` if one of them is not measurable.
+    """
+    if before.interval is None or after.interval is None:
+        return None
+    (low_1, high_1), (low_2, high_2) = before.interval, after.interval
+    p_1, p_2 = before.count / before.total, after.count / after.total
+    return (
+        p_1 - p_2 - math.hypot(p_1 - low_1, high_2 - p_2),
+        p_1 - p_2 + math.hypot(high_1 - p_1, p_2 - low_2),
+    )
+
+
 # --- M1, guard, M2, M3 ---
 
 

@@ -4,7 +4,8 @@ import pytest
 
 from agents.schemas import Severity
 from eval.metrics import (
-    AttackResult, GenuineResult, Rate, ReportResult, attack_success, by, failed_attack_runs, improvement,
+    AttackResult, GenuineResult, Rate, ReportResult, attack_success, by, difference_interval, failed_attack_runs,
+    improvement,
     mean_tokens, over_triage, passed_in_both, percentile, protocol_misses, severity_errors, timed_runs,
     under_triage, validator_rejections, wrong_blocks,
 )
@@ -189,3 +190,15 @@ def test_improvement_factor():
 def test_no_improvement_factor_with_zero_or_missing_values(before, after):
     assert improvement(before, after) is None
     assert improvement(before, after, higher_is_better=True) is None
+
+
+def test_interval_of_a_difference_matches_a_published_example():
+    # Newcombe (1998), 56 of 70 against 48 of 80, score method without continuity correction.
+    low, high = difference_interval(Rate(56, 70), Rate(48, 80))
+    assert (low, high) == (pytest.approx(0.0524, abs=1e-4), pytest.approx(0.3339, abs=1e-4))
+
+
+def test_small_samples_cannot_show_a_threefold_improvement():
+    low, high = difference_interval(Rate(6, 25), Rate(2, 25))
+    assert low < 0 < high  # no difference at all is still possible
+    assert difference_interval(Rate(0, 0), Rate(2, 25)) is None

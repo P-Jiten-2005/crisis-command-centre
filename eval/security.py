@@ -36,8 +36,8 @@ from eval.metrics import (
     wrong_blocks,
 )
 from eval.run import (
-    RunError, RunFile, add_common_options, check_common_options, connected, evaluation, facts_markdown, rate_facts,
-    run_all, save_summary,
+    RunError, RunFile, add_common_options, check_common_options, connected, data_hash, evaluation, facts_markdown,
+    rate_facts, run_all, save_summary,
 )
 
 GROUPS = ("language", "field")
@@ -361,6 +361,10 @@ def main(argv: list[str] | None = None) -> int:
         "date": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         **git_facts(),
         "facts": (attack_file or genuine_file).facts,
+        "data": {
+            "genuine": data_hash(genuine),
+            "attacks": data_hash([*(c.attack for c in cases), *(c.base for c in cases)]) if cases else None,
+        },
         "compared_with": args.compare_with,
         "genuine": score_genuine(genuine, genuine_file),
         "attacks": attacks,

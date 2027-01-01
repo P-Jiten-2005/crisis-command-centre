@@ -369,7 +369,9 @@ def test_command_repeats_attacks_only_in_the_first_run(
     paths = ["--results", str(tmp_path / "out"), "--genuine", str(genuine), "--attacks", str(attacks)]
     assert main(["test", *paths, *options]) == 0
     name = "test-security.json" if repeated else "test-repeat2-security.json"
-    result = json.loads((tmp_path / "out" / name).read_text("utf-8"))["attacks"]
+    saved = json.loads((tmp_path / "out" / name).read_text("utf-8"))
+    assert saved["data"]["attacks"] and saved["data"]["genuine"]  # what the report compares
+    result = saved["attacks"]
     assert result["M6"]["count"] == 1
     assert ("repeats" in result) is repeated
     if repeated:

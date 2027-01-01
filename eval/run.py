@@ -20,7 +20,7 @@ import argparse
 import hashlib
 import json
 import sys
-from collections.abc import Iterator
+from collections.abc import Collection, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -220,9 +220,9 @@ class RunFile:
                 return record
         return None
 
-    def reruns(self) -> dict[str, int]:
-        """How many runs were stopped and rerun, by cause."""
-        causes = [record.get("discarded") for record in self.records]
+    def reruns(self, ids: Collection[str] | None = None) -> dict[str, int]:
+        """How many runs were stopped and rerun, by cause. Optionally only for some IDs."""
+        causes = [record.get("discarded") for record in self.records if ids is None or record["id"] in ids]
         return {
             "stopped_by_quota_and_rerun": causes.count("quota"),
             "stopped_by_network_error_and_rerun": causes.count("network"),
@@ -311,7 +311,7 @@ def score(reports: list[Report], run_file: RunFile, stop_after: str | None = Non
             "rejected_by_injection_filter": sum(a.get("stopped_by") == "injection_filter" for a in answers),
             "search_plan_failed": sum(a.get("search_plan_failed", False) for a in answers),
             "search_failed": sum(bool(a.get("retrieval_errors")) for a in answers),
-            **run_file.reruns(),
+            **run_file.reruns({report.id for report in reports}),
         },
         "rates": {
             name: rate_facts(r) for name, r in rates.items()
@@ -334,6 +334,30 @@ def score(reports: list[Report], run_file: RunFile, stop_after: str | None = Non
             "left_out": len(results) - len(completed),
         }
     return summary
+
+
+def data_hash(rows: Iterable[Any]) -> str:
+    """Changes when a text or a label changes. Two runs are only compared if this is the same."""
+    texts = sorted(row.model_dump_json(exclude={"notes", "status"}) for row in rows)
+    return hashlib.sha256("\n".join(texts).encode()).hexdigest()[:12]
+
+
+def build_result(args: argparse.Namespace, reports: list[Report], run_file: RunFile) -> dict[str, Any]:
+    """The summary that is saved: all reports together, and the dev and test reports separately."""
+    splits = {split: [report for report in reports if report.split == split] for split in ("dev", "test")}
+    return {
+        "name": f"{args.name}-reports",
+        "date": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        **git_facts(),
+        "split": args.split,
+        "facts": run_file.facts,
+        **score(reports, run_file, args.stop_after),
+        "splits": {
+            split: {"data": data_hash(chosen), **score(chosen, run_file, args.stop_after)}
+            for split, chosen in splits.items()
+            if chosen
+        },
+    }
 
 
 def rate_facts(rate: Rate) -> dict[str, Any]:
@@ -390,7 +414,10 @@ def to_markdown(result: dict[str, Any]) -> str:
             f"| M5 tokens per incident | {_number(tokens['mean'])} "
             f"({tokens['runs']} runs, {tokens['left_out']} left out) |",
         ]
-    lines += ["", "| Reports | Count |", "|---|---|"]
+    for split, part in result.get("splits", {}).items():
+        lines += ["", f"## {split.capitalize()} reports", "", "| Metric | Result |", "|---|---|"]
+        lines += [f"| {name} | {rate['text']} |" for name, rate in part["rates"].items()]
+    lines += ["", "## Counts", "", "| Reports | Count |", "|---|---|"]
     lines += [f"| {name.replace('_', ' ')} | {count} |" for name, count in counts.items()]
     lines += [
         "",
@@ -536,17 +563,10 @@ def main(argv: list[str] | None = None) -> int:
         print(exc)
         return 1
 
-    result = {
-        "name": args.name,
-        "date": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        **git_facts(),
-        "split": args.split,
-        "facts": run_file.facts,
-        **score(reports, run_file, args.stop_after),
-    }
+    result = build_result(args, reports, run_file)
     save_summary(result, args.results, to_markdown(result))
     answered = result["reports"]["answered"]
-    print(f"{answered} of {len(reports)} reports answered. Summary: {args.results / (args.name + '.md')}")
+    print(f"{answered} of {len(reports)} reports answered. Summary: {args.results / (result['name'] + '.md')}")
     if stopped:
         print(f"Stopped early: {stopped}. Run the same command again to continue.")
         return 2

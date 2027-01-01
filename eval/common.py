@@ -73,6 +73,11 @@ def _git(*args: str) -> str:
     return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
 
 
+def hardware() -> str:
+    """The computer a result was measured on."""
+    return f"{platform.system()} {platform.release()}, {platform.processor()}, {os.cpu_count()} CPU threads"
+
+
 def run_facts(settings: Any) -> dict[str, Any]:
     """What must stay the same within one run, and between runs that are compared."""
     from sqlalchemy.engine import make_url
@@ -92,7 +97,7 @@ def run_facts(settings: Any) -> dict[str, Any]:
         },
         "database": make_url(settings.database_url).get_backend_name(),
         "app_code": app_code_hash(),
-        "hardware": f"{platform.system()} {platform.release()}, {platform.processor()}, {os.cpu_count()} CPU threads",
+        "hardware": hardware(),
     }
 
 

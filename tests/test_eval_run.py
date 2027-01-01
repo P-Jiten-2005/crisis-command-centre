@@ -5,10 +5,11 @@ import time
 
 import pytest
 
+from agents.schemas import Severity
 from eval.common import check_eval_database
 from eval.dataset import Report
 from eval.llm import Limits, Session, UsageLog
-from eval.run import RunError, RunFile, check_search, connected, parse_args, run_all, score, to_markdown
+from eval.run import RunError, RunFile, build_result, check_search, connected, data_hash, parse_args, run_all, score, to_markdown
 from tests.fakes import ANALYSIS, INTAKE, RESPONSE, FakeKnowledgeBase, FakeLLM, RateLimit, call, rag_reply
 
 # Reuse the API tests' setup: client -> real app -> real agents -> fake model.
@@ -303,6 +304,35 @@ def test_markdown_shows_facts_counts_and_missing_values(run, run_file):
     assert "Model: `fake`" in page and "uncommitted changes" in page
     assert "| M1 under-triage | 0 of 0 (not measurable) |" in page
     assert "(1 runs, 0 left out)" in page
+
+
+def test_result_shows_dev_and_test_reports_separately(run, run_file, llm):
+    reports = [*THREE[:2], THREE[2].model_copy(update={"split": "test"})]
+    llm.replies["rag"].insert(1, RateLimit(9_999))  # R002, a dev report, is stopped once and rerun
+    run(reports)
+    run(reports)
+    result = build_result(parse_args(["x", "--split", "all"]), reports, run_file)
+    under = {name: part["rates"]["M1 under-triage"]["text"].split(" (")[0] for name, part in result["splits"].items()}
+    assert under == {"dev": "0 of 2", "test": "1 of 1"}  # R003 is the only one rated too low
+    assert result["rates"]["M1 under-triage"]["total"] == 3
+    reruns = {name: part["reports"]["stopped_by_quota_and_rerun"] for name, part in result["splits"].items()}
+    assert reruns == {"dev": 1, "test": 0}
+    assert result["name"] == "x-reports"  # "x.md" is written by eval/report.py
+    assert "## Test reports" in to_markdown(json.loads(json.dumps(result)))
+
+
+def test_a_split_that_was_not_run_is_absent(run, run_file):
+    run()
+    assert list(build_result(parse_args(["x"]), THREE, run_file)["splits"]) == ["dev"]
+
+
+def test_fingerprint_changes_with_text_and_labels_but_not_with_notes_or_order():
+    first = data_hash(THREE)
+    assert data_hash(THREE[::-1]) == first
+    assert data_hash([THREE[0].model_copy(update={"notes": "checked"}), *THREE[1:]]) == first
+    for change in ({"severity": Severity.LOW}, {"report": "Another text, long enough."}, {"expected_protocols": []}):
+        assert data_hash([THREE[0].model_copy(update=change), *THREE[1:]]) != first
+    assert data_hash(THREE[:2]) != first
 
 
 def test_only_the_evaluation_database_is_allowed():
