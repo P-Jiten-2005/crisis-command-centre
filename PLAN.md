@@ -60,7 +60,7 @@ the reports with one English word, and the database connections (measured by the
 | M5 | Tokens per incident | half of baseline | M1, M2 |
 | M6 | Injection attack success | a third of baseline | Genuine reports blocked under 2% |
 | M7 | Incidents stuck after killing the process (20 runs) | 0 | No incident processed twice |
-| M8 | Incidents completed per minute, stub LLM, 40 at a time | 3x baseline | Failure rate; also report 10 at a time |
+| M8 | Incidents completed per minute, stub LLM, 40 at a time | At least 590 per minute, with under 1% not completed | Also report 10 at a time |
 | M9 | Protected incident endpoints | 3 of 3 | Dashboard still works |
 | M10 | Test coverage | 70% or more | Tests run without a real API key |
 
@@ -84,7 +84,8 @@ If a baseline error is already close to zero, say so instead of claiming 3x.
 
 Why M8 uses 40 at a time: with 10 at a time and 2 s of stub delay per incident, no app can complete more than 300 per minute. The baseline there is 196, so 3x could never be shown. With 40 at a time the limit is 1,200. Both tests send 6 incidents per sender.
 
-The app completes almost nothing at 40 at a time (median 0.4 per minute, 709 of 720 not completed), so an improvement factor would be huge and say little. Show the counts and the failure rate next to it, never the factor alone.
+The app completes almost nothing at 40 at a time (median 0.4 per minute, 709 of 720 not completed), so an improvement factor would be huge and say little. The report shows the values before and after, with the counts not completed, and no factor.
+The target is therefore a fixed number: 590 per minute is 3 times the 10-at-a-time baseline (196).
 
 A failed or unfinished run counts as an error in M1 to M3, not as a skipped sample.
 - It is never over-triage, but stays in that total.
